@@ -181,10 +181,10 @@
     sun.position.set(-6, 10, 8);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.left = -16;
-    sun.shadow.camera.right = 16;
-    sun.shadow.camera.top = 16;
-    sun.shadow.camera.bottom = -16;
+    sun.shadow.camera.left = -22;
+    sun.shadow.camera.right = 22;
+    sun.shadow.camera.top = 22;
+    sun.shadow.camera.bottom = -22;
     sun.shadow.camera.near = 1;
     sun.shadow.camera.far = 60;
     sun.shadow.bias = -0.0008;
@@ -983,8 +983,9 @@
           player.x += worldVX * speed * dt;
           player.z += worldVZ * speed * dt;
           resolveCityCollisions(activeCity, player);
-          player.x = THREE.MathUtils.clamp(player.x, -3.5, activeCity.worldWidth - 1.5);
-          player.z = THREE.MathUtils.clamp(player.z, -4.1, 6.2);
+          var bounds = activeCity.bounds || { minX: -26, maxX: 112, minZ: -32, maxZ: 30 };
+          player.x = THREE.MathUtils.clamp(player.x, bounds.minX, bounds.maxX);
+          player.z = THREE.MathUtils.clamp(player.z, bounds.minZ, bounds.maxZ);
 
           var targetYaw = Math.atan2(worldVX, worldVZ);
           var angleDiff = Math.atan2(Math.sin(targetYaw - player.yaw), Math.cos(targetYaw - player.yaw));
@@ -1335,7 +1336,7 @@
 
     function createCityLife(destination, index) {
       var targetHouseIndex = 1;
-      var houseXs = [9, 20.5, 32.5, 44.5, 56.5, 68.5];
+      var houseXs = [10, 25, 40, 55, 70, 85];
       function makeNpc(type, x, z, minX, maxX, speed, name, color, appearance) {
         var npc = {
           type: type, x: x, z: z, startX: x, startZ: z, minX: minX, maxX: maxX, speed: speed,
@@ -1359,27 +1360,34 @@
         index: index,
         variationStep: cityVariationSteps[index],
         targetHouseNumber: targetHouseIndex + 1,
-        worldWidth: 76,
+        worldWidth: 112,
+        bounds: { minX: -26, maxX: 112, minZ: -32, maxZ: 30 },
         player: { x: 2.5, z: 0.5, jump: 0, vy: 0, yaw: Math.PI / 2, walkPhase: 0 },
-        recipient: { x: houseXs[targetHouseIndex] + 2.8, z: -2.9, name: destination.resident, color: destination.roof, appearance: index, received: false, wave: 0 },
+        recipient: { x: houseXs[targetHouseIndex] + 3.0, z: -3.1, name: destination.resident, color: destination.roof, appearance: index, received: false, wave: 0 },
         houses: [
-          { x: houseXs[0], z: -5.6, number: 1, color: destination.roof, label: 'ДОМ 1', target: targetHouseIndex === 0, style: index % 6 },
-          { x: houseXs[1], z: -5.6, number: 2, color: 0x78b7d9, label: 'МАСТЕРСКАЯ', target: targetHouseIndex === 1, style: (index + 1) % 6 },
-          { x: houseXs[2], z: -5.6, number: 3, color: 0xf0a76b, label: 'ЛАВКА', target: targetHouseIndex === 2, style: (index + 2) % 6 },
-          { x: houseXs[3], z: -5.6, number: 4, color: 0x9c8cdb, label: 'ГОСТИНИЦА', target: targetHouseIndex === 3, style: (index + 3) % 6 },
-          { x: houseXs[4], z: -5.6, number: 5, color: 0x7cb48a, label: 'ОБСЕРВАТОРИЯ', target: targetHouseIndex === 4, style: (index + 4) % 6 },
-          { x: houseXs[5], z: -5.6, number: 6, color: 0xd78ebc, label: 'ПОЧТОВАЯ СТАНЦИЯ', target: targetHouseIndex === 5, style: (index + 5) % 6 }
+          { x: houseXs[0], z: -6.2, number: 1, color: destination.roof, label: 'ДОМ 1', target: targetHouseIndex === 0, style: index % 6 },
+          { x: houseXs[1], z: -6.2, number: 2, color: 0x78b7d9, label: 'МАСТЕРСКАЯ', target: targetHouseIndex === 1, style: (index + 1) % 6 },
+          { x: houseXs[2], z: -6.2, number: 3, color: 0xf0a76b, label: 'ЛАВКА', target: targetHouseIndex === 2, style: (index + 2) % 6 },
+          { x: houseXs[3], z: -6.2, number: 4, color: 0x9c8cdb, label: 'ГОСТИНИЦА', target: targetHouseIndex === 3, style: (index + 3) % 6 },
+          { x: houseXs[4], z: -6.2, number: 5, color: 0x7cb48a, label: 'ОБСЕРВАТОРИЯ', target: targetHouseIndex === 4, style: (index + 4) % 6 },
+          { x: houseXs[5], z: -6.2, number: 6, color: 0xd78ebc, label: 'ПОЧТОВАЯ СТАНЦИЯ', target: targetHouseIndex === 5, style: (index + 5) % 6 }
         ],
         trees: [
-          { x: 5.2, z: -4.4 }, { x: 14.8, z: -4.4 }, { x: 26.5, z: -4.4 }, { x: 38.5, z: -4.4 },
-          { x: 50.5, z: -4.4 }, { x: 62.5, z: -4.4 }, { x: 73.2, z: -4.4 },
-          { x: 7.5, z: 4.8 }, { x: 19.0, z: 4.9 }, { x: 43.0, z: 4.9 }, { x: 55.0, z: 4.8 }, { x: 67.5, z: 4.9 }
+          { x: 5.5, z: -4.6 }, { x: 17.5, z: -4.6 }, { x: 32.5, z: -4.6 }, { x: 47.5, z: -4.6 },
+          { x: 62.5, z: -4.6 }, { x: 77.5, z: -4.6 }, { x: 92.5, z: -4.6 },
+          { x: 8.5, z: 5.0 }, { x: 20.5, z: 5.1 }, { x: 37.0, z: 5.0 }, { x: 60.5, z: 5.1 }, { x: 75.0, z: 4.9 }, { x: 89.0, z: 5.1 },
+          { x: -12.0, z: -12.0 }, { x: -4.0, z: -16.5 }, { x: 6.0, z: -14.5 }, { x: 17.5, z: -13.0 },
+          { x: 32.5, z: -14.0 }, { x: 47.5, z: -12.5 }, { x: 62.5, z: -14.5 }, { x: 77.5, z: -13.0 },
+          { x: 92.5, z: -15.0 }, { x: 101.0, z: -8.0 }, { x: 14.0, z: -24.0 }, { x: 41.0, z: -25.0 },
+          { x: 68.0, z: -23.5 }, { x: 90.0, z: -24.5 },
+          { x: -15.0, z: 10.5 }, { x: 4.0, z: 14.0 }, { x: 23.0, z: 16.5 }, { x: 40.0, z: 14.5 },
+          { x: 83.0, z: 16.0 }, { x: 98.0, z: 11.5 }, { x: 16.0, z: 24.0 }, { x: 52.0, z: 25.0 }, { x: 79.0, z: 24.0 }
         ],
         npcs: [
-          makeNpc('walker', 16.5, -2.5, 13.5, 28.0, 1.85, 'ЭЛИ', 0xe2a1cf, 1),
-          makeNpc('gardener', 24.5, 3.8, 24.5, 24.5, 0, 'САДОВНИК', 0x83b66f, 2),
-          makeNpc('child', 30.5, 2.7, 28.5, 35.0, 2.3, 'МИК', 0xf2d477, 3),
-          makeNpc('vendor', 37.5, 4.4, 37.5, 37.5, 0, 'ТОРГОВЕЦ', 0x83c1df, 4)
+          makeNpc('walker', 18.0, -2.6, 14.0, 36.0, 1.9, 'ЭЛИ', 0xe2a1cf, 1),
+          makeNpc('gardener', 28.5, 4.1, 28.5, 28.5, 0, 'САДОВНИК', 0x83b66f, 2),
+          makeNpc('child', 43.0, 2.9, 38.0, 54.0, 2.35, 'МИК', 0xf2d477, 3),
+          makeNpc('vendor', 49.5, 4.5, 49.5, 49.5, 0, 'ТОРГОВЕЦ', 0x83c1df, 4)
         ]
       };
     }
@@ -1387,8 +1395,8 @@
     function setDeliveryTarget(city, routeIndex) {
       var houseIndex = THREE.MathUtils.clamp(Math.floor(routeIndex), 1, city.houses.length - 1);
       city.targetHouseNumber = houseIndex + 1;
-      city.recipient.x = city.houses[houseIndex].x + 2.8;
-      city.recipient.z = -2.9;
+      city.recipient.x = city.houses[houseIndex].x + 3.0;
+      city.recipient.z = -3.1;
       city.houses.forEach(function (house, index) { house.target = index === houseIndex; });
     }
 
@@ -1454,23 +1462,24 @@
         .lerp(new THREE.Color(destination.sea), 0.16)
         .lerp(new THREE.Color(destination.roof), 0.08);
       scene.background = skyColor;
-      scene.fog = new THREE.Fog(skyColor, 30, 95);
+      scene.fog = new THREE.Fog(skyColor, 48, 165);
       hemiLight.color.setHex(0xe5f6ff);
       hemiLight.groundColor.setHex(destination.ground);
       hemiLight.intensity = 1.6;
 
       var colliders = [];
 
-      // Ground plane
+      // Expanded ground plane
       var ground = new THREE.Mesh(
-        new THREE.PlaneGeometry(170, 120),
+        new THREE.PlaneGeometry(340, 280),
         new THREE.MeshStandardMaterial({ color: destination.ground, roughness: 0.96 })
       );
+      ground.position.set(42, 0, 0);
       ground.rotation.x = -Math.PI / 2;
       ground.receiveShadow = true;
       cityGroup.add(ground);
 
-      // Planet sea / pond on the south park side
+      // Planet sea / lakes (south park lake & north backyard pond)
       var isHotPlanet = destination.planet === 'Эмбер' || destination.planet === 'Вулкан';
       var pondMat = new THREE.MeshStandardMaterial({
         color: destination.sea,
@@ -1479,46 +1488,73 @@
         roughness: 0.18,
         metalness: 0.25
       });
-      var pond = new THREE.Mesh(new THREE.CircleGeometry(5.5, 28), pondMat);
+      var pond = new THREE.Mesh(new THREE.CircleGeometry(6.5, 28), pondMat);
       pond.rotation.x = -Math.PI / 2;
-      pond.scale.set(2.4, 0.9, 1);
-      pond.position.set(52, 0.015, 10.5);
+      pond.scale.set(2.5, 1.0, 1);
+      pond.position.set(62, 0.015, 14.5);
       pond.receiveShadow = true;
       cityGroup.add(pond);
 
-      // Road & curbs
+      var backPond = new THREE.Mesh(new THREE.CircleGeometry(4.0, 24), pondMat);
+      backPond.rotation.x = -Math.PI / 2;
+      backPond.scale.set(1.8, 1.0, 1);
+      backPond.position.set(24, 0.015, -18.5);
+      backPond.receiveShadow = true;
+      cityGroup.add(backPond);
+
+      // Road & curbs (wider and longer street + backyard & park paths)
       var roadMat = new THREE.MeshStandardMaterial({ color: 0x455360, roughness: 0.92 });
-      var road = new THREE.Mesh(new THREE.BoxGeometry(88, 0.05, 4.2), roadMat);
-      road.position.set(35, 0.025, 0);
+      var road = new THREE.Mesh(new THREE.BoxGeometry(118, 0.05, 4.4), roadMat);
+      road.position.set(45, 0.025, 0);
       road.receiveShadow = true;
       cityGroup.add(road);
 
       var walkMat = new THREE.MeshStandardMaterial({ color: 0xd6d0b8, roughness: 0.94 });
-      var northWalk = new THREE.Mesh(new THREE.BoxGeometry(88, 0.09, 2.0), walkMat);
-      northWalk.position.set(35, 0.045, -3.1);
+      var northWalk = new THREE.Mesh(new THREE.BoxGeometry(118, 0.09, 2.1), walkMat);
+      northWalk.position.set(45, 0.045, -3.25);
       northWalk.receiveShadow = true;
       cityGroup.add(northWalk);
 
-      var southWalk = new THREE.Mesh(new THREE.BoxGeometry(88, 0.09, 1.8), walkMat);
-      southWalk.position.set(35, 0.045, 3.0);
+      var southWalk = new THREE.Mesh(new THREE.BoxGeometry(118, 0.09, 2.0), walkMat);
+      southWalk.position.set(45, 0.045, 3.2);
       southWalk.receiveShadow = true;
       cityGroup.add(southWalk);
 
+      // Backyard path behind all houses so exploring behind houses feels natural
+      var backWalk = new THREE.Mesh(new THREE.BoxGeometry(110, 0.06, 1.8), walkMat);
+      backWalk.position.set(45, 0.03, -10.5);
+      backWalk.receiveShadow = true;
+      cityGroup.add(backWalk);
+
+      // Connecting side paths between houses to the backyard
+      [2.0, 17.5, 32.5, 47.5, 62.5, 77.5, 92.5].forEach(function (px) {
+        var sidePath = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.055, 7.6), walkMat);
+        sidePath.position.set(px, 0.028, -6.8);
+        sidePath.receiveShadow = true;
+        cityGroup.add(sidePath);
+      });
+
+      // Park path toward south lake
+      var parkPath = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.055, 11.5), walkMat);
+      parkPath.position.set(48, 0.028, 9.6);
+      parkPath.receiveShadow = true;
+      cityGroup.add(parkPath);
+
       var stripeMat = new THREE.MeshBasicMaterial({ color: 0xf6df9c });
-      for (var sx = -2; sx <= 76; sx += 3.2) {
-        var stripe = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.015, 0.14), stripeMat);
+      for (var sx = -10; sx <= 98; sx += 3.4) {
+        var stripe = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.015, 0.14), stripeMat);
         stripe.position.set(sx, 0.055, 0);
         cityGroup.add(stripe);
       }
 
       // Landing pad + parked 3D rocket at street entrance
       var padGroup = new THREE.Group();
-      padGroup.position.set(-1.6, 0, 0);
-      var padBase = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.35, 0.14, 24), new THREE.MeshStandardMaterial({ color: 0x35495a, roughness: 0.55, metalness: 0.25 }));
+      padGroup.position.set(-2.2, 0, 0);
+      var padBase = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.45, 0.14, 24), new THREE.MeshStandardMaterial({ color: 0x35495a, roughness: 0.55, metalness: 0.25 }));
       padBase.position.y = 0.07;
       padBase.receiveShadow = true;
       padGroup.add(padBase);
-      var padRing = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.06, 8, 36), new THREE.MeshBasicMaterial({ color: 0x77e5ed }));
+      var padRing = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.06, 8, 36), new THREE.MeshBasicMaterial({ color: 0x77e5ed }));
       padRing.rotation.x = Math.PI / 2;
       padRing.position.y = 0.15;
       padGroup.add(padRing);
@@ -1529,54 +1565,86 @@
       parkedShip.flames.forEach(function (f) { f.visible = false; });
       padGroup.add(parkedShip.group);
       cityGroup.add(padGroup);
-      colliders.push({ minX: -2.9, maxX: -0.3, minZ: -1.3, maxZ: 1.3 });
+      colliders.push({ minX: -3.5, maxX: -0.9, minZ: -1.3, maxZ: 1.3 });
 
-      // Distant 3D hills around the valley
+      // Distant 3D hills ringing the expanded valley
       var hillColor1 = new THREE.Color(destination.ground).multiplyScalar(0.82);
       var hillColor2 = new THREE.Color(destination.ground).multiplyScalar(0.68);
-      for (var h = -18; h <= 95; h += 13) {
-        var hill = new THREE.Mesh(
-          new THREE.ConeGeometry(7 + ((h * 7) % 5), 5.5 + ((h * 3) % 4), 7),
+      for (var h = -36; h <= 128; h += 14) {
+        var northHill = new THREE.Mesh(
+          new THREE.ConeGeometry(9 + (Math.abs(h * 7) % 6), 7.5 + (Math.abs(h * 3) % 5), 7),
           new THREE.MeshStandardMaterial({ color: (h % 2 === 0 ? hillColor1 : hillColor2), roughness: 0.98, flatShading: true })
         );
-        hill.position.set(h, 2.2, -20 - (Math.abs(h) % 7));
-        cityGroup.add(hill);
+        northHill.position.set(h, 3.2, -45 - (Math.abs(h) % 9));
+        cityGroup.add(northHill);
+
+        var southHill = new THREE.Mesh(
+          new THREE.ConeGeometry(9 + (Math.abs(h * 5) % 6), 7.0 + (Math.abs(h * 2) % 4), 7),
+          new THREE.MeshStandardMaterial({ color: (h % 2 === 0 ? hillColor2 : hillColor1), roughness: 0.98, flatShading: true })
+        );
+        southHill.position.set(h, 3.0, 42 + (Math.abs(h) % 9));
+        cityGroup.add(southHill);
+      }
+      for (var hz = -34; hz <= 34; hz += 15) {
+        [-40, 128].forEach(function (hx, sideIdx) {
+          var sideHill = new THREE.Mesh(
+            new THREE.ConeGeometry(8.5, 6.8 + (Math.abs(hz) % 4), 7),
+            new THREE.MeshStandardMaterial({ color: sideIdx === 0 ? hillColor1 : hillColor2, roughness: 0.98, flatShading: true })
+          );
+          sideHill.position.set(hx, 3.0, hz);
+          cityGroup.add(sideHill);
+        });
       }
 
+      // Scenic boulders scattered in outer meadow & behind town
+      var rockMat = new THREE.MeshStandardMaterial({ color: 0x7b8992, roughness: 0.92, flatShading: true });
+      [[-10, -19], [11, -22], [39, -20], [74, -22], [96, -18], [-8, 15], [32, 20], [88, 22]].forEach(function (rk, idx) {
+        var scale = 0.7 + (idx % 3) * 0.25;
+        var rock = new THREE.Mesh(new THREE.DodecahedronGeometry(scale, 0), rockMat);
+        rock.position.set(rk[0], scale * 0.55, rk[1]);
+        rock.rotation.set(idx * 0.4, idx * 0.9, 0);
+        rock.castShadow = true;
+        rock.receiveShadow = true;
+        cityGroup.add(rock);
+        colliders.push({ minX: rk[0] - scale * 0.7, maxX: rk[0] + scale * 0.7, minZ: rk[1] - scale * 0.7, maxZ: rk[1] + scale * 0.7 });
+      });
+
       // 3D Sun + drifting clouds
-      var sunMesh = new THREE.Mesh(new THREE.SphereGeometry(2.6, 20, 16), new THREE.MeshBasicMaterial({ color: 0xffe6a3 }));
-      sunMesh.position.set(58, 26, -34);
+      var sunMesh = new THREE.Mesh(new THREE.SphereGeometry(3.2, 20, 16), new THREE.MeshBasicMaterial({ color: 0xffe6a3 }));
+      sunMesh.position.set(72, 34, -56);
       cityGroup.add(sunMesh);
 
       var clouds = [];
       var cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true });
-      for (var cl = 0; cl < 9; cl += 1) {
+      for (var cl = 0; cl < 12; cl += 1) {
         var cloudGroup = new THREE.Group();
         [[-0.9, 0, 0, 0.85], [0, 0.35, 0.1, 1.1], [0.95, 0.05, -0.1, 0.8]].forEach(function (b) {
           var puff = new THREE.Mesh(new THREE.IcosahedronGeometry(b[3], 1), cloudMat);
           puff.position.set(b[0], b[1], b[2]);
           cloudGroup.add(puff);
         });
-        cloudGroup.position.set(cl * 11 - 6, 12.5 + (cl % 3) * 2.1, -13 - (cl % 4) * 3.5);
-        cloudGroup.scale.setScalar(1.1 + (cl % 3) * 0.25);
+        cloudGroup.position.set(cl * 13 - 20, 14.5 + (cl % 3) * 2.4, -22 - (cl % 5) * 4.5);
+        cloudGroup.scale.setScalar(1.2 + (cl % 3) * 0.3);
         cityGroup.add(cloudGroup);
         clouds.push({ group: cloudGroup, baseX: cloudGroup.position.x, speed: 0.35 + (cl % 3) * 0.12 });
       }
 
-      // Flowers along sidewalks
+      // Flowers along sidewalks and backyard meadows
       var flowerColors = [0xe98b8b, 0xf1ce70, 0x9c8de3, 0x89ece4];
       var stemMat = new THREE.MeshStandardMaterial({ color: 0x4f9356, roughness: 0.9 });
-      for (var fx = 1; fx <= 74; fx += 2.6) {
-        var fz = (Math.floor(fx) % 2 === 0) ? 4.15 : -4.15;
-        var stem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.2, 5), stemMat);
-        stem.position.set(fx, 0.1, fz);
-        cityGroup.add(stem);
-        var petal = new THREE.Mesh(
-          new THREE.SphereGeometry(0.075, 6, 5),
-          new THREE.MeshStandardMaterial({ color: flowerColors[Math.floor(fx) % flowerColors.length], roughness: 0.6 })
-        );
-        petal.position.set(fx, 0.21, fz);
-        cityGroup.add(petal);
+      for (var fx = -10; fx <= 98; fx += 3.0) {
+        [4.4, -4.4, -12.2, 11.2].forEach(function (fz, fIdx) {
+          if ((Math.abs(Math.floor(fx)) + fIdx) % 2 !== 0) return;
+          var stem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.2, 5), stemMat);
+          stem.position.set(fx, 0.1, fz);
+          cityGroup.add(stem);
+          var petal = new THREE.Mesh(
+            new THREE.SphereGeometry(0.075, 6, 5),
+            new THREE.MeshStandardMaterial({ color: flowerColors[Math.abs(Math.floor(fx) + fIdx) % flowerColors.length], roughness: 0.6 })
+          );
+          petal.position.set(fx, 0.21, fz);
+          cityGroup.add(petal);
+        });
       }
 
       // Houses
@@ -1588,27 +1656,27 @@
         if (house.target) targetBeacon = built.beacon;
       });
 
-      // Trees
+      // Trees (slim trunk colliders so player can walk around and behind every tree)
       var treeMeshes = [];
       city.trees.forEach(function (t, idx) {
         var tree = createTree3D(t.x, t.z, idx);
         cityGroup.add(tree);
         treeMeshes.push(tree);
-        colliders.push({ minX: t.x - 0.35, maxX: t.x + 0.35, minZ: t.z - 0.35, maxZ: t.z + 0.35 });
+        colliders.push({ minX: t.x - 0.22, maxX: t.x + 0.22, minZ: t.z - 0.22, maxZ: t.z + 0.22 });
       });
 
       // Street lamps
-      [15.5, 27.5, 39.5, 51.5, 63.5].forEach(function (lx) {
-        cityGroup.add(createLampPost3D(lx, -2.25));
+      [14.5, 29.5, 44.5, 59.5, 74.5, 89.5].forEach(function (lx) {
+        cityGroup.add(createLampPost3D(lx, -2.3));
       });
 
       // Market stall & Garden bed
-      cityGroup.add(createMarketStall3D(37.5, 5.2));
-      colliders.push({ minX: 35.8, maxX: 39.2, minZ: 4.5, maxZ: 6.0 });
+      cityGroup.add(createMarketStall3D(49.5, 5.4));
+      colliders.push({ minX: 47.9, maxX: 51.1, minZ: 4.8, maxZ: 6.1 });
 
-      var garden = createGardenBed3D(22.8, 3.8);
+      var garden = createGardenBed3D(26.8, 4.1);
       cityGroup.add(garden.group);
-      colliders.push({ minX: 21.7, maxX: 23.9, minZ: 3.1, maxZ: 4.5 });
+      colliders.push({ minX: 25.7, maxX: 27.9, minZ: 3.4, maxZ: 4.8 });
 
       // Characters: Robot, Recipient, NPCs
       var robot = createRobot3D(destination.roof);
@@ -1663,13 +1731,13 @@
       var player = activeCity.player;
       var dest = destinations[currentIndex];
 
-      // Keep directional sun shadows centered near player along the street
-      sun.position.set(player.x - 10, 18, 12);
-      sun.target.position.set(player.x, 0, 0);
+      // Keep directional sun shadows centered near player everywhere in the world
+      sun.position.set(player.x - 12, 22, player.z + 14);
+      sun.target.position.set(player.x, 0, player.z);
 
       city3D.clouds.forEach(function (c) {
         c.group.position.x += c.speed * dt;
-        if (c.group.position.x > 92) c.group.position.x = -12;
+        if (c.group.position.x > 130) c.group.position.x = -28;
       });
       city3D.trees.forEach(function (tree, idx) {
         tree.rotation.z = Math.sin(time * 1.3 + idx) * 0.025;
@@ -1873,15 +1941,19 @@
       knob.position.set(0.2, 0.84, d / 2 + 0.075);
       group.add(knob);
 
-      // Windows
+      // Windows (front & back so houses look detailed from behind too)
       var winX = w * 0.31;
       [-winX, winX].forEach(function (wx) {
-        var frame = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.58, 0.08), trimMat);
-        frame.position.set(wx, 0.22 + h * 0.58, d / 2 + 0.02);
-        group.add(frame);
-        var pane = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.04), glassMat);
-        pane.position.set(wx, 0.22 + h * 0.58, d / 2 + 0.055);
-        group.add(pane);
+        [-1, 1].forEach(function (zSide) {
+          var wz = zSide * (d / 2 + 0.02);
+          var pz = zSide * (d / 2 + 0.055);
+          var frame = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.58, 0.08), trimMat);
+          frame.position.set(wx, 0.22 + h * 0.58, wz);
+          group.add(frame);
+          var pane = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.04), glassMat);
+          pane.position.set(wx, 0.22 + h * 0.58, pz);
+          group.add(pane);
+        });
       });
 
       var sign = makeLabel(house.target ? 'ДОМ ' + house.number : house.label, house.target ? 0xffd477 : house.color);
