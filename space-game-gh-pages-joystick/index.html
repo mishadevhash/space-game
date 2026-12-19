@@ -46,30 +46,46 @@
       backdrop-filter: blur(16px);
     }
     .mission {
-      position: absolute; top: 66px; left: 22px; width: min(340px, calc(100vw - 44px));
-      padding: 18px 19px 16px;
+      position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+      width: min(440px, calc(100vw - 360px));
+      padding: 10px 14px;
     }
     .eyebrow {
-      margin: 0 0 7px; color: var(--cyan); font-size: 10px; font-weight: 800;
-      letter-spacing: .16em; text-transform: uppercase;
+      margin: 0 0 3px; color: var(--cyan); font-size: 9px; font-weight: 800;
+      letter-spacing: .14em; text-transform: uppercase;
     }
-    h1 { margin: 0; font-size: 21px; line-height: 1.16; letter-spacing: -.025em; }
-    .mission-note { margin: 8px 0 14px; color: var(--muted); font-size: 12px; line-height: 1.45; }
-    .progress-row { display: flex; align-items: center; gap: 9px; margin-bottom: 13px; }
-    .dots { display: flex; gap: 5px; }
+    h1 { margin: 0; font-size: 16px; line-height: 1.15; letter-spacing: -.02em; }
+    .mission-note { display: none; }
+    .progress-row { display: flex; align-items: center; gap: 7px; margin: 6px 0; }
+    .dots { display: flex; gap: 4px; }
     .dot {
-      width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.15);
+      width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.15);
       border: 1px solid rgba(255,255,255,.22); transition: .25s ease;
     }
     .dot.done { background: var(--cyan); border-color: var(--cyan); box-shadow: 0 0 12px rgba(119,229,237,.65); }
-    #progressText { color: #dbe9f5; font-size: 11px; font-weight: 700; }
+    #progressText { color: #dbe9f5; font-size: 10px; font-weight: 700; }
     .objective {
-      display: flex; align-items: flex-start; gap: 9px; padding: 11px 12px;
-      color: #ecf6ff; background: rgba(255,255,255,.055); border-radius: 12px;
-      font-size: 12px; line-height: 1.4;
+      display: flex; align-items: flex-start; gap: 8px; padding: 7px 10px;
+      color: #ecf6ff; background: rgba(255,255,255,.055); border-radius: 10px;
+      font-size: 11px; line-height: 1.35;
     }
     .objective-icon { color: var(--gold); font-size: 15px; line-height: 1; }
-    .objective small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; }
+    .objective small {
+      display: inline-block;
+      width: fit-content;
+      margin-top: 8px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: rgba(255, 214, 120, 0.28);
+      border: 2px solid rgba(255, 214, 120, 0.85);
+      color: #fff3b0;
+      font-size: 18px;
+      font-weight: 900;
+      line-height: 1.35;
+      letter-spacing: 0.3px;
+      text-shadow: 0 0 16px rgba(255, 214, 120, 0.45);
+      box-shadow: 0 0 0 2px rgba(255, 214, 120, 0.12), 0 10px 22px rgba(0, 0, 0, 0.28);
+    }
     .right-stack {
       display: flex; align-items: flex-end; flex-direction: column; gap: 9px;
       pointer-events: auto;
@@ -126,10 +142,10 @@
     }
     .control-group { display:flex; align-items:center; gap:4px; }
     #toast {
-      position:absolute; left:50%; top:25%; transform:translate(-50%,-8px);
-      padding:10px 15px; border:1px solid rgba(160,240,237,.25); border-radius:13px;
-      background:rgba(9,26,41,.82); color:#eaffff; font-size:13px; font-weight:700;
-      opacity:0; transition:opacity .2s, transform .2s; text-align:center;
+      position:absolute; left:50%; top:14px; transform:translate(-50%,-8px);
+      padding:8px 14px; border:1px solid rgba(160,240,237,.25); border-radius:12px;
+      background:rgba(9,26,41,.86); color:#eaffff; font-size:12px; font-weight:700;
+      opacity:0; transition:opacity .2s, transform .2s; text-align:center; z-index:10;
     }
     #toast.show { opacity:1; transform:translate(-50%,0); }
     #giveButton {
@@ -231,7 +247,7 @@
       h1 { font-size:15px !important; }
       .mission-note { font-size:10px !important; margin:4px 0 6px !important; }
       #objectiveText { font-size:10px !important; }
-      #distanceText { font-size:9px !important; }
+      #distanceText { font-size:16px !important; padding:10px 12px !important; }
       #spaceRadarWrap { left:12px !important; bottom:152px !important; }
       #spaceRadar { width:108px !important; height:108px !important; }
       #spaceRadarInfo { font-size:10px !important; padding:3px 7px !important; }
@@ -306,7 +322,7 @@
   <div id="error"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-  <script src="./space-game.js?v=3d-city-2"></script>
+  <script src="./space-game.js?v=3d-city-3"></script>
   <script>
     (function () {
       'use strict';
@@ -578,7 +594,7 @@
           objectiveText.textContent = carrying
             ? (nearDestination ? 'Ты у дома «' + targetName + '». Нажми E, чтобы отдать посылку.' : 'Лети к дому «' + targetName + '».')
             : 'Подлети к стойке «ПОЧТА» и забери посылку.';
-          distanceText.textContent = nearDestination ? 'Житель ждёт у двери • E — передать' : (carrying ? 'До дома ' : 'До стойки ') + distance.toFixed(1) + ' м • SHIFT — ускорение';
+          distanceText.textContent = nearDestination ? 'Житель ждёт у двери • E — передать' : '📍 ' + (carrying ? 'До дома: ' : 'До стойки: ') + distance.toFixed(1) + ' м • SHIFT — ускорение';
         }
 
         function resetGame() {

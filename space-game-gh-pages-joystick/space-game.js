@@ -1109,7 +1109,7 @@
           : 'Иди по 3D-улице к дому №' + activeCity.targetHouseNumber + ' к жителю ' + destinations[currentIndex].resident + '.';
         distanceText.textContent = nearRecipient
           ? 'У дома №' + activeCity.targetHouseNumber + ' • E — вручить'
-          : 'До дома №' + activeCity.targetHouseNumber + ': ' + distMeters + ' м • WASD — движение • тяни мышью для обзора';
+          : '📍 До дома №' + activeCity.targetHouseNumber + ': ' + distMeters + ' м • WASD — движение • тяни мышью для обзора';
       } else if (deliveries >= destinations.length) {
         eyebrow.textContent = 'Маршрут завершён';
         objectiveText.textContent = 'Все жители получили свои посылки!';
