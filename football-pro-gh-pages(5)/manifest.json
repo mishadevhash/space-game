@@ -1,0 +1,10 @@
+{
+  "name": "Футбол Pro v5",
+  "short_name": "Футбол Pro",
+  "description": "Футбол Pro v5: повторы голов 0.4x, кубок, 2 на 2, режим на двоих, финты, погода и рекорды.",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220"
+}
