@@ -1,0 +1,18 @@
+{
+  "name": "Курьер между планетами",
+  "short_name": "Курьер",
+  "description": "3D-игра про доставку посылок на 13 планет со своим космосом, городами и секретным финалом.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#091426",
+  "theme_color": "#091426",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
