@@ -1,0 +1,10 @@
+{
+  "name": "Футбол Pro",
+  "short_name": "Футбол Pro",
+  "description": "Браузерная футбольная игра с 3D-физикой мяча, подкруткой и мобильным управлением.",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220"
+}
