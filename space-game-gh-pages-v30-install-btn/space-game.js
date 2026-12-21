@@ -49,6 +49,14 @@
     var lowFuelWarned = false;
     var emptyFuelWarned = false;
 
+    // --- Космические опасности и бонусы ---
+    var spaceHazards = [];
+    var spacePickups = [];
+    var hazardHitCooldown = 0;
+    var hazardHits = 0;
+    var pickupCount = 0;
+    var scoreBonus = 0;
+
     // --- Звуковой движок (Web Audio API, без внешних файлов) ---
     var audioCtx = null;
     var soundEnabled = true;
@@ -223,6 +231,24 @@
     scene.add(sun);
     scene.add(new THREE.AmbientLight(0x91b9ff, 0.55));
 
+    // --- Город: палитры и кэш материалов ---
+    var citySkyPalettes = {
+      'Люма': [0x3f93cf, 0xf2d9b5],
+      'Вердан': [0x4b9ec7, 0xd9e8bc],
+      'Ноктис': [0x0c1530, 0x33406f],
+      'Коралл': [0x45a9c9, 0xf6d7c3],
+      'Фрост': [0x75bce4, 0xf3fbff],
+      'Эмбер': [0x4b1e1e, 0xd97842],
+      'Сапфир': [0x2c77b8, 0xd8f2ff],
+      'Аурум': [0xc9934a, 0xf7e2a8],
+      'Аметист': [0x2a1744, 0x8b6bb4],
+      'Кронос': [0x3d2f22, 0xc9a870],
+      'Вулкан': [0x261012, 0x9e3524],
+      'Аврора': [0x0b3442, 0x61c9b4],
+      'Омега': [0x100a26, 0x4d3c7a]
+    };
+    var cityPatternCache = {};
+
     var destinations = [
       { planet: 'Люма', city: 'Город Семи Мостов', resident: 'Мира', roof: 0xff916d, ground: 0x79a982, sea: 0x317ca1 },
       { planet: 'Вердан', city: 'Зелёная Долина', resident: 'Тимо', roof: 0x77d5a1, ground: 0x76a96f, sea: 0x4d9d91 },
@@ -277,16 +303,20 @@
     applyShipSkin(activeSkinId);
 
     var cityLives = destinations.map(createCityLife);
-    var city3dViews = destinations.map(function (destination, index) {
-      var view3d = createCity(destination, index);
-      view3d.group.visible = false;
-      scene.add(view3d.group);
-      return view3d;
-    });
+    var city3dViews = new Array(destinations.length);
+    function getCity3d(index) {
+      if (!city3dViews[index]) {
+        var view3d = createCity(destinations[index], index);
+        view3d.group.visible = false;
+        scene.add(view3d.group);
+        city3dViews[index] = view3d;
+      }
+      return city3dViews[index];
+    }
     var activeCity3d = null;
     var player3d = { x: 0, z: 4.5, y: 0.02, vy: 0, facing: Math.PI, walkPhase: 0 };
     var cityCamYaw = 0;
-    var cityCamPitch = 0.42;
+    var cityCamPitch = 0.32;
     var cityDragActive = false;
     var cityDragLastX = 0;
     var cityDragLastY = 0;
@@ -321,6 +351,7 @@
     var travelPlanetStart = new THREE.Vector3();
     var travelShipStart = new THREE.Vector3();
     var activeCity = null;
+    buildSpaceField();
     var cityTime = 0;
     var nearRecipient = false;
     var cityHandoff = null;
@@ -717,6 +748,40 @@
         radarCtx.fill();
       });
 
+
+      // Hazards (red) and fuel bonuses (green) in radar range.
+      spaceHazards.forEach(function (hz) {
+        var dx = hz.mesh.position.x - ship.group.position.x;
+        var dz = hz.mesh.position.z - ship.group.position.z;
+        var dist = Math.sqrt(dx * dx + dz * dz);
+        if (dist > radarRange) return;
+        var relFwd = dx * fwdX + dz * fwdZ;
+        var relRight = dx * rightX + dz * rightZ;
+        var angle = Math.atan2(relRight, relFwd);
+        var px = cx + Math.sin(angle) * (dist / radarRange) * radius;
+        var py = cy - Math.cos(angle) * (dist / radarRange) * radius;
+        radarCtx.fillStyle = '#ff8a6e';
+        radarCtx.beginPath();
+        radarCtx.arc(px, py, 3.4, 0, Math.PI * 2);
+        radarCtx.fill();
+      });
+      spacePickups.forEach(function (pk) {
+        if (!pk.active) return;
+        var dx = pk.mesh.position.x - ship.group.position.x;
+        var dz = pk.mesh.position.z - ship.group.position.z;
+        var dist = Math.sqrt(dx * dx + dz * dz);
+        if (dist > radarRange) return;
+        var relFwd = dx * fwdX + dz * fwdZ;
+        var relRight = dx * rightX + dz * rightZ;
+        var angle = Math.atan2(relRight, relFwd);
+        var px = cx + Math.sin(angle) * (dist / radarRange) * radius;
+        var py = cy - Math.cos(angle) * (dist / radarRange) * radius;
+        radarCtx.fillStyle = '#9df3ec';
+        radarCtx.beginPath();
+        radarCtx.arc(px, py, 3.2, 0, Math.PI * 2);
+        radarCtx.fill();
+      });
+
       // Player ship arrow at center pointing UP (forward)
       radarCtx.fillStyle = '#77e5ed';
       radarCtx.beginPath();
@@ -730,6 +795,108 @@
       var targetPlanet = destinations[selectedIndex];
       radarInfo.textContent = '🎯 ' + targetPlanet.planet + ' • ' + targetDist + ' м (Q/E)';
     }
+
+    function buildSpaceField() {
+      spaceHazards.length = 0;
+      spacePickups.length = 0;
+      var hazardSpots = [
+        [-32, -12], [24, -28], [48, 8], [-58, 20], [8, -46],
+        [-18, 34], [62, -14], [-44, -34], [30, 36], [70, 26]
+      ];
+      hazardSpots.forEach(function (spot, index) {
+        var rock = new THREE.Group();
+        var core = new THREE.Mesh(
+          new THREE.IcosahedronGeometry(1.15 + (index % 3) * 0.35, 0),
+          new THREE.MeshStandardMaterial({ color: 0x6a7483, roughness: 0.95, metalness: 0.08, flatShading: true })
+        );
+        core.castShadow = true;
+        rock.add(core);
+        var glow = new THREE.Mesh(
+          new THREE.TorusGeometry(1.55 + (index % 3) * 0.35, 0.055, 6, 24),
+          new THREE.MeshBasicMaterial({ color: 0xff8a6e, transparent: true, opacity: 0.5 })
+        );
+        glow.rotation.x = Math.PI / 2;
+        rock.add(glow);
+        rock.position.set(spot[0], 0, spot[1]);
+        spaceGroup.add(rock);
+        spaceHazards.push({
+          mesh: rock,
+          home: new THREE.Vector3(spot[0], 0, spot[1]),
+          phase: index * 1.7,
+          radius: 2.1 + (index % 3) * 0.35
+        });
+      });
+      var pickupSpots = [[-14, -18], [16, 12], [-40, 8], [42, -10], [-4, 28], [26, 24], [-52, -16], [58, -30]];
+      pickupSpots.forEach(function (spot, index) {
+        var cell = new THREE.Group();
+        var body = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.34, 0.34, 0.8, 10),
+          new THREE.MeshStandardMaterial({ color: 0x9df3ec, emissive: 0x2bbec8, emissiveIntensity: 0.9, metalness: 0.3, roughness: 0.25 })
+        );
+        body.castShadow = true;
+        cell.add(body);
+        var halo = new THREE.Mesh(
+          new THREE.TorusGeometry(0.62, 0.035, 6, 22),
+          new THREE.MeshBasicMaterial({ color: 0xffe09a, transparent: true, opacity: 0.75 })
+        );
+        halo.rotation.x = Math.PI / 2;
+        cell.add(halo);
+        cell.position.set(spot[0], 0, spot[1]);
+        spaceGroup.add(cell);
+        spacePickups.push({ mesh: cell, home: new THREE.Vector3(spot[0], 0, spot[1]), active: true, phase: index * 2.1 });
+      });
+    }
+
+    function updateSpaceField(dt, time) {
+      spaceHazards.forEach(function (hazard) {
+        hazard.mesh.position.x = hazard.home.x + Math.sin(time * 0.45 + hazard.phase) * 7;
+        hazard.mesh.position.z = hazard.home.z + Math.cos(time * 0.37 + hazard.phase) * 5;
+        hazard.mesh.rotation.x += dt * 0.42;
+        hazard.mesh.rotation.y += dt * 0.31;
+      });
+      spacePickups.forEach(function (pickup) {
+        if (!pickup.active) return;
+        pickup.mesh.position.y = 0.35 + Math.sin(time * 2.2 + pickup.phase) * 0.25;
+        pickup.mesh.rotation.y += dt * 1.6;
+      });
+      if (mode !== 'space' || winPanel.classList.contains('show')) return;
+      if (hazardHitCooldown > 0) hazardHitCooldown = Math.max(0, hazardHitCooldown - dt);
+      var shipPos = ship.group.position;
+      if (hazardHitCooldown <= 0) {
+        for (var h = 0; h < spaceHazards.length; h += 1) {
+          var hz = spaceHazards[h];
+          var hdx = shipPos.x - hz.mesh.position.x;
+          var hdz = shipPos.z - hz.mesh.position.z;
+          if (Math.sqrt(hdx * hdx + hdz * hdz) < hz.radius) {
+            hazardHitCooldown = 1.6;
+            hazardHits += 1;
+            if (!adminInfFuel) fuel = Math.max(0, fuel - 8);
+            rocketSpeed *= 0.35;
+            playTone(180, 70, 0.24, 'sawtooth', 0.07);
+            showToast('Столкновение с астероидом! −8 топлива • замедление');
+            break;
+          }
+        }
+      }
+      for (var p = 0; p < spacePickups.length; p += 1) {
+        var pk = spacePickups[p];
+        if (!pk.active) continue;
+        var pdx = shipPos.x - pk.mesh.position.x;
+        var pdz = shipPos.z - pk.mesh.position.z;
+        if (Math.sqrt(pdx * pdx + pdz * pdz) < 2.1) {
+          pk.active = false;
+          pk.mesh.visible = false;
+          pickupCount += 1;
+          scoreBonus += 25;
+          if (!adminInfFuel) fuel = Math.min(maxFuel(), fuel + 22);
+          playDeliver();
+          showToast('Бонус: топливная ячейка! +22 топлива • +25 ✦');
+          saveProgress();
+          updateHud();
+        }
+      }
+    }
+
     updateHud();
     requestAnimationFrame(animate);
 
@@ -739,9 +906,7 @@
       if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].indexOf(code) >= 0) event.preventDefault();
       if (keys.has(code)) return;
       keys.add(code);
-      if (code === 'KeyR') 
-
-    resetGame();
+      if (code === 'KeyR') resetGame();
       else if (code === 'KeyV') toggleViewMode();
       else if (code === 'KeyN' && mode === 'city' && deliveryComplete) showToast('Управляй ракетой вручную: W/A/D/S.');
       else if (code === 'KeyE') { if (mode === 'space') selectPlanet(1); else deliverParcel(); }
@@ -806,7 +971,7 @@
       activeCity = cityLives[currentIndex];
       cityCanvas.style.display = 'none';
       renderer.domElement.style.visibility = 'visible';
-      city3dViews.forEach(function (v) { v.group.visible = false; });
+      city3dViews.forEach(function (v) { if (v) v.group.visible = false; });
       activeCity3d = null;
       spaceGroup.visible = true;
       scene.background = spaceColor;
@@ -842,30 +1007,15 @@
     function arriveAtCity() {
       spaceGroup.visible = false;
       if (secretCityGroup) secretCityGroup.visible = false;
-      city3dViews.forEach(function (v, idx) { v.group.visible = (use3dCity && idx === currentIndex); });
-      activeCity3d = city3dViews[currentIndex];
+      city3dViews.forEach(function (v) { if (v) v.group.visible = false; });
+      activeCity3d = getCity3d(currentIndex);
+      activeCity3d.group.visible = use3dCity;
       if (use3dCity) {
         renderer.domElement.style.visibility = 'visible';
         cityCanvas.style.display = 'none';
-        var curPlanet = destinations[currentIndex].planet;
-        var biomeSkies = {
-          'Вулкан': 0x3a2024,
-          'Эмбер': 0x5c2c20,
-          'Аврора': 0x102a38,
-          'Ноктис': 0x0e192d,
-          'Омега': 0x140d28,
-          'Аметист': 0x26153c,
-          'Фрост': 0x9cd2f0,
-          'Сапфир': 0x62a8d8,
-          'Аурум': 0xf2d194,
-          'Кронос': 0x3a2c22
-        };
-        if (biomeSkies[curPlanet] !== undefined) {
-          scene.background = new THREE.Color(biomeSkies[curPlanet]);
-        } else {
-          scene.background = new THREE.Color(destinations[currentIndex].sea).lerp(new THREE.Color(0x9acfe5), 0.65);
-        }
-        scene.fog = new THREE.Fog(scene.background, 16, 42);
+        var curPalette = citySkyPalettes[destinations[currentIndex].planet] || [0x6fb6de, 0xdcefd8];
+        scene.background = new THREE.Color(curPalette[1]);
+        scene.fog = new THREE.Fog(scene.background, 18, 50);
         player3d.x = 0;
         player3d.z = 4.6;
         player3d.y = 0.02;
@@ -913,6 +1063,7 @@
       var dt = Math.min(clock.getDelta(), 0.04);
       var time = clock.elapsedTime;
       updateSpace(dt, time);
+      updateSpaceField(dt, time);
       if (mode === 'travel') updateTravel(dt);
       if (mode === 'city') updateCity(dt, time);
       if (mode === 'secret') updateSecretCity(dt, time);
@@ -1121,6 +1272,12 @@
           activeCity3d.padRing.material.opacity = 0.65 + Math.sin(time * 3) * 0.3;
           activeCity3d.padRing.material.transparent = true;
         }
+        if (activeCity3d.drones) {
+          activeCity3d.drones.forEach(function (dr) {
+            dr.mesh.position.y = dr.baseY + Math.sin(time * 1.4 + dr.phase) * 0.35;
+            dr.mesh.rotation.y += dt * 0.9;
+          });
+        }
         var moveX = ((keys.has('KeyD') || keys.has('ArrowRight')) ? 1 : 0) - ((keys.has('KeyA') || keys.has('ArrowLeft')) ? 1 : 0);
         var moveZ = ((keys.has('KeyS') || keys.has('ArrowDown')) ? 1 : 0) - ((keys.has('KeyW') || keys.has('ArrowUp')) ? 1 : 0);
         var moveLen = Math.sqrt(moveX * moveX + moveZ * moveZ);
@@ -1220,14 +1377,14 @@
             player3d.z + Math.cos(player3d.facing) * 8
           );
         } else {
-          var camDist = 7.4;
+          var camDist = 6.4;
           var targetCamPos = new THREE.Vector3(
             player3d.x + Math.sin(cityCamYaw) * Math.cos(cityCamPitch) * camDist,
-            player3d.y + 1.1 + Math.sin(cityCamPitch) * camDist,
+            player3d.y + 1.2 + Math.sin(cityCamPitch) * camDist,
             player3d.z + Math.cos(cityCamYaw) * Math.cos(cityCamPitch) * camDist
           );
           camera.position.lerp(targetCamPos, Math.min(1, dt * 7));
-          camera.lookAt(player3d.x, player3d.y + 0.9, player3d.z);
+          camera.lookAt(player3d.x, player3d.y + 1.05, player3d.z);
         }
         // Handle delivery completion & return to space
         if (cityHandoff) {
@@ -1253,7 +1410,7 @@
               credits += 50;
               runCredits += 50;
               saveProgress();
-              winText.textContent = 'Ты открыл все 13 планет и заработал ' + runCredits + ' кредитов! Секрет открыт: в космосе зажми C (или кнопку «Вниз»), чтобы нырнуть под галактику…';
+              winText.textContent = 'Ты открыл все 13 планет, собрал ' + pickupCount + ' ячеек, получил ' + hazardHits + ' повреждений и заработал ' + (runCredits + scoreBonus) + ' кредитов! Секрет открыт: зажми C в космосе.';
               showToast('🏆 Игра пройдена! Зажми C в космосе — там секрет!');
               winPanel.classList.add('show');
             } else {
@@ -1268,7 +1425,7 @@
                 ? 'Посылка вручена ' + destinations[currentIndex].resident + '! +35 ✦ (' + visitedPlanets.length + '/' + destinations.length + ' планет).'
                 : 'Повторная доставка! +20 ✦. До финала остались непосещённые планеты.');
             }
-            city3dViews.forEach(function (v) { v.group.visible = false; });
+            city3dViews.forEach(function (v) { if (v) v.group.visible = false; });
             activeCity3d = null;
             mode = 'space';
             activeCity = null;
@@ -1354,7 +1511,7 @@
             credits += 50;
             runCredits += 50;
             saveProgress();
-            winText.textContent = 'Ты открыл все 13 планет и заработал ' + runCredits + ' кредитов! Секрет открыт: в космосе зажми C (или кнопку «Вниз»), чтобы нырнуть под галактику…';
+            winText.textContent = 'Ты открыл все 13 планет, собрал ' + pickupCount + ' ячеек, получил ' + hazardHits + ' повреждений и заработал ' + (runCredits + scoreBonus) + ' кредитов! Секрет открыт: зажми C в космосе.';
             showToast('🏆 Игра пройдена! Зажми C в космосе — там секрет!');
             winPanel.classList.add('show');
           } else {
@@ -1447,7 +1604,7 @@
       }
       if (mode === 'space') {
         eyebrow.textContent = 'Выбери планету • ' + (selectedIndex + 1) + ' из ' + destinations.length;
-        objectiveText.textContent = gameCompleted ? '🏆 Игра пройдена! Зажми C (или «⬇️ Вниз»), чтобы найти секретный город под галактикой!' : 'Посети все 13 разных планет (' + visitedPlanets.length + '/13), чтобы пройти игру и открыть секрет.';
+        objectiveText.textContent = gameCompleted ? '🏆 Игра пройдена! Зажми C (или «⬇️ Вниз»), чтобы найти секретный город под галактикой!' : 'Посети все 13 планет (' + visitedPlanets.length + '/13). В космосе избегай красных астероидов и собирай зелёные ячейки.';
         distanceText.textContent = destinations[selectedIndex].planet + ' • ' + destinations[selectedIndex].city + ' • W/S — скорость • A/D — курс • подлети для посадки';
       } else if (mode === 'travel') {
         eyebrow.textContent = 'Межпланетный перелёт';
@@ -1513,6 +1670,11 @@
       lowFuelWarned = false;
       emptyFuelWarned = false;
       runCredits = 0;
+      scoreBonus = 0;
+      pickupCount = 0;
+      hazardHits = 0;
+      hazardHitCooldown = 0;
+      spacePickups.forEach(function (pk) { pk.active = true; pk.mesh.visible = true; });
       deliveryComplete = false;
       nearRecipient = false;
       cityHandoff = null;
@@ -1520,7 +1682,7 @@
       activeCity = null;
       cityCanvas.style.display = 'none';
       renderer.domElement.style.visibility = 'visible';
-      city3dViews.forEach(function (v) { v.group.visible = false; });
+      city3dViews.forEach(function (v) { if (v) v.group.visible = false; });
       activeCity3d = null;
       scene.background = spaceColor;
       scene.fog = null;
@@ -1675,7 +1837,7 @@
       if (speedLabel) speedLabel.style.display = 'none';
       diveBtn.style.display = 'none';
       spaceGroup.visible = false;
-      city3dViews.forEach(function (v) { v.group.visible = false; });
+      city3dViews.forEach(function (v) { if (v) v.group.visible = false; });
       cityCanvas.style.display = 'none';
       renderer.domElement.style.visibility = 'visible';
       scene.background = new THREE.Color(0x0b1026);
@@ -2830,303 +2992,410 @@
       return { group: group, flames: flames, bodyMaterial: bodyMaterial, accentMaterial: orange, tailMaterial: dark, cockpitMaterial: blue };
     }
 
+    function patternTexture(kind, base, accent) {
+      var key = kind + '-' + base + '-' + accent;
+      var cached = cityPatternCache[key];
+      if (!cached) {
+        var canvas = document.createElement('canvas');
+        canvas.width = 128;
+        canvas.height = 128;
+        var ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#' + new THREE.Color(base).getHexString();
+        ctx.fillRect(0, 0, 128, 128);
+        var accentColor = '#' + new THREE.Color(accent).getHexString();
+        if (kind === 'tile') {
+          ctx.strokeStyle = accentColor;
+          ctx.globalAlpha = 0.5;
+          ctx.lineWidth = 2;
+          for (var t = 0; t <= 128; t += 32) {
+            ctx.beginPath(); ctx.moveTo(t, 0); ctx.lineTo(t, 128); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, t); ctx.lineTo(128, t); ctx.stroke();
+          }
+          ctx.globalAlpha = 0.18;
+          for (var sIdx = 0; sIdx < 40; sIdx += 1) {
+            ctx.fillStyle = sIdx % 2 ? '#ffffff' : accentColor;
+            ctx.fillRect((sIdx * 37) % 128, (sIdx * 71) % 128, 3, 3);
+          }
+        } else if (kind === 'road') {
+          ctx.globalAlpha = 0.22;
+          ctx.fillStyle = accentColor;
+          for (var r = 0; r < 90; r += 1) {
+            ctx.fillRect((r * 47) % 128, (r * 83) % 128, 2 + (r % 3), 2);
+          }
+        } else {
+          ctx.globalAlpha = 0.32;
+          ctx.fillStyle = accentColor;
+          for (var g = 0; g < 55; g += 1) {
+            var gx = (g * 53) % 128;
+            var gy = (g * 97) % 128;
+            ctx.fillRect(gx, gy, 2, 5);
+            ctx.fillRect(gx + 3, gy + 2, 2, 3);
+          }
+        }
+        cached = new THREE.CanvasTexture(canvas);
+        cached.wrapS = THREE.RepeatWrapping;
+        cached.wrapT = THREE.RepeatWrapping;
+        cached.colorSpace = THREE.SRGBColorSpace;
+        cityPatternCache[key] = cached;
+      }
+      var texture = cached.clone();
+      texture.needsUpdate = true;
+      return texture;
+    }
+
+    function boxMesh(w, h, d, material, x, y, z, parent, cast, receive) {
+      var mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+      mesh.position.set(x, y, z);
+      if (cast) mesh.castShadow = true;
+      if (receive) mesh.receiveShadow = true;
+      if (parent) parent.add(mesh);
+      return mesh;
+    }
+
+    function makeSkyDome(top, bottom) {
+      var canvas = document.createElement('canvas');
+      canvas.width = 8;
+      canvas.height = 256;
+      var ctx = canvas.getContext('2d');
+      var gradient = ctx.createLinearGradient(0, 0, 0, 256);
+      var topColor = new THREE.Color(top);
+      var bottomColor = new THREE.Color(bottom);
+      var midColor = topColor.clone().lerp(bottomColor, 0.55);
+      gradient.addColorStop(0, '#' + topColor.getHexString());
+      gradient.addColorStop(0.55, '#' + midColor.getHexString());
+      gradient.addColorStop(1, '#' + bottomColor.getHexString());
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, 8, 256);
+      var texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      return new THREE.Mesh(
+        new THREE.SphereGeometry(260, 32, 18),
+        new THREE.MeshBasicMaterial({ map: texture, side: THREE.BackSide, depthWrite: false, fog: false })
+      );
+    }
+
+    function makeGlowSprite(color) {
+      var canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      var ctx = canvas.getContext('2d');
+      var col = new THREE.Color(color);
+      var rgb = Math.round(col.r * 255) + ',' + Math.round(col.g * 255) + ',' + Math.round(col.b * 255);
+      var g = ctx.createRadialGradient(64, 64, 2, 64, 64, 64);
+      g.addColorStop(0, 'rgba(255,255,255,.95)');
+      g.addColorStop(0.2, 'rgba(' + rgb + ',.85)');
+      g.addColorStop(1, 'rgba(' + rgb + ',0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+      var texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      return new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, fog: false }));
+    }
+
+    function makeGableRoof(w, d, h, color, wallColor) {
+      var group = new THREE.Group();
+      var shape = new THREE.Shape();
+      shape.moveTo(-w / 2 - 0.14, 0);
+      shape.lineTo(w / 2 + 0.14, 0);
+      shape.lineTo(0, h);
+      shape.lineTo(-w / 2 - 0.14, 0);
+      var roof = new THREE.Mesh(
+        new THREE.ExtrudeGeometry(shape, { depth: d + 0.45, bevelEnabled: false }),
+        new THREE.MeshStandardMaterial({ color: color, roughness: 0.68, metalness: 0.05, flatShading: true })
+      );
+      roof.geometry.translate(0, 0, -(d + 0.45) / 2);
+      roof.castShadow = true;
+      roof.receiveShadow = true;
+      group.add(roof);
+      var facadeShape = new THREE.Shape();
+      facadeShape.moveTo(-w / 2, 0.02);
+      facadeShape.lineTo(w / 2, 0.02);
+      facadeShape.lineTo(0, h - 0.08);
+      facadeShape.lineTo(-w / 2, 0.02);
+      var facade = new THREE.Mesh(
+        new THREE.ExtrudeGeometry(facadeShape, { depth: 0.07, bevelEnabled: false }),
+        new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.9 })
+      );
+      facade.position.z = (d + 0.45) / 2 + 0.01;
+      group.add(facade);
+      boxMesh(0.14, 0.12, d + 0.55, new THREE.MeshStandardMaterial({ color: 0xf7f2e4, roughness: 0.7 }), 0, h, 0, group);
+      return group;
+    }
+
+    function makeWindow(w, h, lit, frameColor) {
+      var group = new THREE.Group();
+      var frameMat = new THREE.MeshStandardMaterial({ color: frameColor || 0xf7f4e9, roughness: 0.6 });
+      var glassMat = new THREE.MeshStandardMaterial({
+        color: lit ? 0xffe3a8 : 0x8fc9dc,
+        emissive: lit ? 0xffb95c : 0x245a72,
+        emissiveIntensity: lit ? 0.85 : 0.22,
+        roughness: 0.22,
+        metalness: 0.15
+      });
+      boxMesh(w + 0.13, h + 0.13, 0.08, frameMat, 0, 0, 0, group);
+      boxMesh(w, h, 0.05, glassMat, 0, 0, 0.055, group);
+      boxMesh(0.045, h, 0.06, frameMat, 0, 0, 0.09, group);
+      boxMesh(w, 0.045, 0.06, frameMat, 0, 0, 0.09, group);
+      boxMesh(w + 0.24, 0.09, 0.24, frameMat, 0, -h / 2 - 0.1, 0.09, group, true, true);
+      return group;
+    }
+
     function createCity(destination, index) {
       var group = new THREE.Group();
-
-      // Большая бесшовная земля + дальние 3D-холмы (на Вулкане/Эмбере — базальт и лава!)
       var isVolcanic = destination.planet === 'Вулкан' || destination.planet === 'Эмбер';
-      var baseGroundColor = isVolcanic ? 0x2f282a : destination.ground;
-      var grass = new THREE.Mesh(
+      var groundColor = isVolcanic ? 0x39292b : destination.ground;
+      var sky = citySkyPalettes[destination.planet] || [0x6fb6de, 0xdcefd8];
+      group.add(makeSkyDome(sky[0], sky[1]));
+
+      var grassTexture = patternTexture('grass', groundColor, new THREE.Color(groundColor).lerp(new THREE.Color(0xffffff), 0.22).getHex());
+      grassTexture.repeat.set(16, 16);
+      var ground = new THREE.Mesh(
         new THREE.PlaneGeometry(160, 160),
-        new THREE.MeshStandardMaterial({ color: baseGroundColor, roughness: 0.98 })
+        new THREE.MeshStandardMaterial({ map: grassTexture, roughness: 1 })
       );
-      grass.rotation.x = -Math.PI / 2;
-      grass.position.y = -0.08;
-      grass.receiveShadow = true;
-      group.add(grass);
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.y = -0.1;
+      ground.receiveShadow = true;
+      group.add(ground);
 
-      var hillMat = new THREE.MeshStandardMaterial({
-        color: new THREE.Color(baseGroundColor).multiplyScalar(0.82),
-        roughness: 1,
-        flatShading: true
-      });
-      for (var h = 0; h < 12; h += 1) {
-        var hAng = (h / 12) * Math.PI * 2;
-        var hDist = 28 + (h % 3) * 8;
-        var hill = new THREE.Mesh(new THREE.ConeGeometry(8 + (h % 4) * 2.5, 6 + (h % 3) * 3.5, 7), hillMat);
-        hill.position.set(Math.cos(hAng) * hDist, 2.2, Math.sin(hAng) * hDist);
-        group.add(hill);
-      }
-      if (isVolcanic) {
-        var lavaMat = new THREE.MeshBasicMaterial({ color: 0xff5e1f });
-        var lavaGlowMat = new THREE.MeshBasicMaterial({ color: 0xffb347 });
-        [
-          [-11, -1.5, 4.2, 2.1],
-          [11.5, 3.0, 3.6, 1.8],
-          [-10.5, -10.5, 5.0, 2.2],
-          [12.0, -9.5, 4.5, 2.0]
-        ].forEach(function (lp) {
-          var pool = new THREE.Mesh(new THREE.CylinderGeometry(lp[2], lp[2] * 1.1, 0.08, 18), lavaMat);
-          pool.position.set(lp[0], -0.02, lp[1]);
-          pool.scale.set(1, 1, lp[3] / lp[2]);
-          group.add(pool);
-          var core = new THREE.Mesh(new THREE.CylinderGeometry(lp[2] * 0.55, lp[2] * 0.65, 0.09, 14), lavaGlowMat);
-          core.position.set(lp[0], -0.015, lp[1]);
-          core.scale.set(1, 1, lp[3] / lp[2]);
-          group.add(core);
-        });
-        var lavaLight = new THREE.PointLight(0xff6b2b, 3.5, 22, 1.5);
-        lavaLight.position.set(-10, 2.5, -4);
-        group.add(lavaLight);
-      }
-
-      var pName = destination.planet;
-      // Фрост / Сапфир: снег и ледяные кристаллы
-      if (pName === 'Фрост' || pName === 'Сапфир') {
-        grass.material.color.setHex(pName === 'Фрост' ? 0xdbeeff : 0xaad4eb);
-        hillMat.color.setHex(pName === 'Фрост' ? 0xbad9ef : 0x7cb0d6);
-        var iceMat = new THREE.MeshStandardMaterial({ color: 0x8be4ff, emissive: 0x2688b5, emissiveIntensity: 0.35, roughness: 0.15, metalness: 0.3 });
-        [[-8, 2], [9, -2], [-9.5, -8.5], [10, -8], [0, -16]].forEach(function (ip, ii) {
-          var crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.9 + (ii % 2) * 0.4, 0), iceMat);
-          crystal.scale.set(0.7, 1.8, 0.7);
-          crystal.position.set(ip[0], 1.1, ip[1]);
-          group.add(crystal);
-        });
-      }
-      // Аврора: светящиеся ленты северного сияния в небе
-      if (pName === 'Аврора') {
-        grass.material.color.setHex(0x28565e);
-        hillMat.color.setHex(0x1f454c);
-        [0x4ef5c5, 0x62a8ff, 0x9b72ff].forEach(function (ac, ai) {
-          var ribbon = new THREE.Mesh(
-            new THREE.TorusGeometry(20 + ai * 4.5, 0.85, 6, 48, Math.PI * 0.9),
-            new THREE.MeshBasicMaterial({ color: ac, transparent: true, opacity: 0.42 })
-          );
-          ribbon.position.set(0, 12 + ai * 2.2, -22 - ai * 2);
-          ribbon.rotation.set(0.18, 0, Math.PI * 0.05);
-          group.add(ribbon);
-        });
-      }
-      // Аурум: золотая пустыня и оазис-пруд
-      if (pName === 'Аурум') {
-        grass.material.color.setHex(0xdcb46c);
-        hillMat.color.setHex(0xc4954b);
-        var oasis = new THREE.Mesh(
-          new THREE.CylinderGeometry(4.2, 4.5, 0.06, 24),
-          new THREE.MeshStandardMaterial({ color: 0x2fb3c9, roughness: 0.15, metalness: 0.25 })
-        );
-        oasis.position.set(-10.5, -0.02, -4.5);
-        group.add(oasis);
-      }
-      // Аметист: светящиеся фиолетовые кристаллы
-      if (pName === 'Аметист') {
-        grass.material.color.setHex(0x3a2654);
-        hillMat.color.setHex(0x2c1b42);
-        var amMat = new THREE.MeshStandardMaterial({ color: 0xd58cff, emissive: 0x8b38d6, emissiveIntensity: 0.55, roughness: 0.2 });
-        [[-8.5, -1], [8.8, -3], [-9, -10], [9.5, -9.5], [1, -16]].forEach(function (ap, ai) {
-          var sp = new THREE.Mesh(new THREE.ConeGeometry(0.65, 2.6 + (ai % 2) * 1.1, 6), amMat);
-          sp.position.set(ap[0], 1.2, ap[1]);
-          sp.rotation.z = (ai % 2 ? 0.14 : -0.14);
-          group.add(sp);
-        });
-      }
-      // Ноктис / Омега: звёздная ночь и неоновые столбы
-      if (pName === 'Ноктис' || pName === 'Омега') {
-        grass.material.color.setHex(pName === 'Омега' ? 0x1e1836 : 0x1d273b);
-        hillMat.color.setHex(pName === 'Омега' ? 0x141028 : 0x141d2e);
-        var beaconMat = new THREE.MeshBasicMaterial({ color: pName === 'Омега' ? 0xb388ff : 0x77e5ed });
-        for (var st = 0; st < 28; st += 1) {
-          var star = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), beaconMat);
-          star.position.set((Math.sin(st * 13.7) * 32), 11 + (st % 7) * 1.8, -24 - (st % 5) * 4);
-          group.add(star);
+      var skylineColor = new THREE.Color(sky[0]).lerp(new THREE.Color(0x172438), isVolcanic ? 0.72 : 0.5);
+      var skylineMat = new THREE.MeshStandardMaterial({ color: skylineColor, roughness: 1, flatShading: true });
+      var skylineWindowMat = new THREE.MeshBasicMaterial({ color: 0xffda9a });
+      for (var b = 0; b < 14; b += 1) {
+        var side = b % 2 ? 1 : -1;
+        var bx = side * (14 + (b % 4) * 3.6);
+        var bz = -24 + ((b * 7) % 36);
+        var bh = 4.5 + (b % 5) * 1.8;
+        var bw = 2.8 + (b % 3) * 1.1;
+        boxMesh(bw, bh, 3.4, skylineMat, bx, bh / 2 - 0.05, bz, group);
+        for (var wy = 1.1; wy < bh - 0.4; wy += 1.35) {
+          boxMesh(0.26, 0.38, 0.05, skylineWindowMat, bx - bw / 4, wy, bz + 1.73, group);
+          boxMesh(0.26, 0.38, 0.05, skylineWindowMat, bx + bw / 4, wy, bz + 1.73, group);
         }
       }
-      // Кронос: огромное золотистое кольцо над горизонтом
-      if (pName === 'Кронос') {
-        grass.material.color.setHex(0x8c7148);
-        hillMat.color.setHex(0x6e5534);
-        var megaRing = new THREE.Mesh(
-          new THREE.TorusGeometry(28, 1.4, 8, 64),
-          new THREE.MeshBasicMaterial({ color: 0xffe09a, transparent: true, opacity: 0.45 })
-        );
-        megaRing.position.set(0, 6, -16);
-        megaRing.rotation.set(Math.PI * 0.42, 0.2, 0.15);
-        group.add(megaRing);
+
+      var hillMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(groundColor).multiplyScalar(0.78), roughness: 1, flatShading: true });
+      for (var h = 0; h < 10; h += 1) {
+        var hAng = (h / 10) * Math.PI * 2;
+        var hDist = 24 + (h % 3) * 6;
+        var hill = new THREE.Mesh(new THREE.ConeGeometry(7 + (h % 4) * 2, 5 + (h % 3) * 3, 7), hillMat);
+        hill.position.set(Math.cos(hAng) * hDist, 2, Math.sin(hAng) * hDist);
+        group.add(hill);
       }
 
-      // Светлые тротуары по обе стороны + тёмный асфальт СВЕРХУ + бордюры + зебра
-      var walk = new THREE.Mesh(
-        new THREE.BoxGeometry(6.8, 0.08, 34),
-        new THREE.MeshStandardMaterial({ color: 0xd8d2b8, roughness: 0.92 })
-      );
-      walk.position.set(0, -0.04, -1);
-      walk.receiveShadow = true;
-      group.add(walk);
-
-      var road = new THREE.Mesh(
-        new THREE.BoxGeometry(3.2, 0.05, 34),
-        new THREE.MeshStandardMaterial({ color: 0x3b4652, roughness: 0.95 })
-      );
-      road.position.set(0, 0.005, -1);
-      road.receiveShadow = true;
-      group.add(road);
-
-      var curbMat = new THREE.MeshStandardMaterial({ color: 0xe9e4cf, roughness: 0.85 });
-      [-1.65, 1.65].forEach(function (cx) {
-        var curb = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 34), curbMat);
-        curb.position.set(cx, 0.015, -1);
-        group.add(curb);
+      var roadTexture = patternTexture('road', 0x3d4754, 0x5c6878);
+      roadTexture.repeat.set(2, 12);
+      boxMesh(4.4, 0.07, 34, new THREE.MeshStandardMaterial({ map: roadTexture, roughness: 0.96 }), 0, 0.005, -1, group, false, true);
+      var tileTexture = patternTexture('tile', 0xdcd8c5, 0xb6b3a1);
+      tileTexture.repeat.set(2, 12);
+      var tileMat = new THREE.MeshStandardMaterial({ map: tileTexture, roughness: 0.9 });
+      [-1, 1].forEach(function (side) {
+        boxMesh(2.75, 0.13, 34, tileMat, side * 3.6, 0.01, -1, group, false, true);
+        boxMesh(0.16, 0.17, 34, new THREE.MeshStandardMaterial({ color: 0xf3efe1, roughness: 0.8 }), side * 2.25, 0.045, -1, group);
       });
-
-      var roadLineMaterial = new THREE.MeshBasicMaterial({ color: 0xf6df9c });
-      for (var line = -14; line <= 12; line += 2.6) {
-        var roadLine = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.015, 1.2), roadLineMaterial);
-        roadLine.position.set(0, 0.036, line);
-        group.add(roadLine);
+      var lineMat = new THREE.MeshBasicMaterial({ color: 0xf6df9c });
+      for (var lane = -15; lane <= 11; lane += 3) {
+        boxMesh(0.1, 0.02, 1.4, lineMat, 0, 0.05, lane, group);
       }
-      // Пешеходный переход (зебра) рядом с жителем
-      var zebraMat = new THREE.MeshBasicMaterial({ color: 0xf4f7fa });
-      for (var zStripe = -1.2; zStripe <= 1.2; zStripe += 0.48) {
-        var stripe = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.016, 1.35), zebraMat);
-        stripe.position.set(zStripe, 0.036, -1.6);
-        group.add(stripe);
+      var zebraMat = new THREE.MeshBasicMaterial({ color: 0xf7f9fb });
+      for (var stripe = -1.8; stripe <= 1.8; stripe += 0.5) {
+        boxMesh(0.3, 0.02, 4.35, zebraMat, stripe, 0.052, -1.4, group);
       }
+      boxMesh(20, 0.06, 2.6, new THREE.MeshStandardMaterial({ color: 0x414b58, roughness: 0.95 }), 0, 0.004, -5.4, group, false, true);
+      boxMesh(20, 0.02, 0.1, lineMat, 0, 0.045, -5.4, group);
 
-      // Посадочная площадка для курьера в начале улицы
-      var padBase = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.1, 2.25, 0.08, 32),
-        new THREE.MeshStandardMaterial({ color: 0x2c3c4c, roughness: 0.7, metalness: 0.3 })
-      );
-      padBase.position.set(0, 0.01, 5.4);
-      padBase.receiveShadow = true;
-      group.add(padBase);
-      var padRing = new THREE.Mesh(
-        new THREE.TorusGeometry(1.75, 0.055, 8, 48),
-        new THREE.MeshBasicMaterial({ color: 0x77e5ed })
-      );
+      var plazaStone = patternTexture('tile', 0x536375, 0x77889a);
+      plazaStone.repeat.set(4, 4);
+      var pad = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.85, 0.16, 40), new THREE.MeshStandardMaterial({ map: plazaStone, roughness: 0.75, metalness: 0.12 }));
+      pad.position.set(0, 0.02, 5.4);
+      pad.receiveShadow = true;
+      group.add(pad);
+      var padRing = new THREE.Mesh(new THREE.TorusGeometry(2.05, 0.07, 8, 56), new THREE.MeshBasicMaterial({ color: 0x77e5ed, transparent: true, opacity: 0.85 }));
       padRing.rotation.x = Math.PI / 2;
-      padRing.position.set(0, 0.06, 5.4);
+      padRing.position.set(0, 0.13, 5.4);
       group.add(padRing);
+      var padInner = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.045, 8, 48), new THREE.MeshBasicMaterial({ color: 0xffe09a, transparent: true, opacity: 0.8 }));
+      padInner.rotation.x = Math.PI / 2;
+      padInner.position.set(0, 0.13, 5.4);
+      group.add(padInner);
+      var postMat = new THREE.MeshStandardMaterial({ color: 0x2b3d4d, metalness: 0.4, roughness: 0.45 });
+      [-2.65, 2.65].forEach(function (ax) {
+        boxMesh(0.18, 2.7, 0.18, postMat, ax, 1.35, 5.4, group, true);
+        var cap = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshBasicMaterial({ color: 0x77e5ed }));
+        cap.position.set(ax, 2.78, 5.4);
+        group.add(cap);
+      });
+      var archSign = makeLabel('ОРБИТАЛЬНАЯ ПОЧТА', 0x77e5ed);
+      archSign.position.set(0, 2.62, 5.4);
+      archSign.scale.set(4.6, 0.95, 1);
+      group.add(archSign);
 
-      // Объёмные дома с улучшенными цветами крыш
-      var houseColors = [destination.roof, 0xefa96d, 0x80b8df, 0xc7a2e8, 0xe4868c];
+      var houseColors = [destination.roof, 0xef9d73, 0x77b7df, 0xc6a1e6, 0xe4868c];
       var houseSpots = [
-        [-5.6, -3.3], [5.4, -2.9], [-5.5, -7.8], [5.4, -7.6], [0.8, -11.5],
-        [-10.2, -3.2], [10.0, -3.0], [-10.0, -8.2], [10.2, -8.0]
+        { x: -5.9, z: -3.1, roof: houseColors[(0 + index) % houseColors.length] },
+        { x: 5.9, z: -2.9, roof: houseColors[(1 + index) % houseColors.length] },
+        { x: -5.9, z: -8.0, roof: houseColors[(2 + index) % houseColors.length] },
+        { x: 5.9, z: -7.8, roof: houseColors[(3 + index) % houseColors.length] },
+        { x: 0, z: -14.1, roof: 0x6fa8c9, hall: true, name: destination.city },
+        { x: -10.7, z: -3.2, roof: houseColors[(4 + index) % houseColors.length] },
+        { x: 10.7, z: -3.0, roof: houseColors[(0 + index) % houseColors.length] },
+        { x: -10.5, z: -8.3, roof: houseColors[(1 + index) % houseColors.length] },
+        { x: 10.5, z: -8.1, roof: houseColors[(2 + index) % houseColors.length] }
       ];
       houseSpots.forEach(function (spot, houseIndex) {
-        var hMesh = createHouse(spot[0], spot[1], houseColors[(houseIndex + index) % houseColors.length], houseIndex === 4 ? destination.city : '');
-        // Добавляем дымоход и крыльцо для объёма
-        var chimney = new THREE.Mesh(
-          new THREE.BoxGeometry(0.32, 0.85, 0.32),
-          new THREE.MeshStandardMaterial({ color: 0x8a6d5e, roughness: 0.9 })
-        );
-        chimney.position.set(0.55, 2.45, -0.25);
-        chimney.castShadow = true;
-        hMesh.add(chimney);
-        var porch = new THREE.Mesh(
-          new THREE.BoxGeometry(0.95, 0.08, 0.6),
-          new THREE.MeshStandardMaterial({ color: 0xb7ab93, roughness: 0.85 })
-        );
-        porch.position.set(0, 0.05, 1.0);
-        hMesh.add(porch);
-        group.add(hMesh);
+        group.add(createHouse(spot.x, spot.z, spot.roof, spot.name || '', houseIndex + index));
+      });
+      var houseBoxes = houseSpots.map(function (spot) {
+        return { x: spot.x, z: spot.z, hw: spot.hall ? 2.15 : 1.35, hd: spot.hall ? 1.5 : 1.15 };
       });
 
-      // Уличные 3D-фонари с тёплым свечением вдоль дороги
-      var poleMat = new THREE.MeshStandardMaterial({ color: 0x263848, metalness: 0.5, roughness: 0.4 });
-      var lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xffe8a3 });
-      [-2.35, 2.35].forEach(function (lx) {
-        [-7.5, -2.2, 2.8].forEach(function (lz) {
+      var lampMat = new THREE.MeshStandardMaterial({ color: 0x2d4354, metalness: 0.5, roughness: 0.38 });
+      var bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe6ad });
+      var glowMat = new THREE.MeshBasicMaterial({ color: 0xffdca0, transparent: true, opacity: 0.12, depthWrite: false });
+      [-1, 1].forEach(function (side) {
+        [-8.4, -3.4, 1.6].forEach(function (lz) {
           var lamp = new THREE.Group();
-          lamp.position.set(lx, 0, lz);
-          var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 2.55, 8), poleMat);
-          pole.position.y = 1.28;
+          lamp.position.set(side * 3.0, 0, lz);
+          var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.085, 2.75, 10), lampMat);
+          pole.position.y = 1.38;
           pole.castShadow = true;
           lamp.add(pole);
-          var bulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), lampGlowMat);
-          bulb.position.y = 2.6;
+          var arm = boxMesh(0.5, 0.07, 0.07, lampMat, -side * 0.24, 2.68, 0, lamp);
+          arm.rotation.z = side * 0.14;
+          var bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), bulbMat);
+          bulb.position.set(-side * 0.48, 2.6, 0);
           lamp.add(bulb);
-          if (lz === -2.2 || lz === 2.8) {
-            var lampLight = new THREE.PointLight(0xffdca0, 2.2, 8.5, 1.8);
-            lampLight.position.y = 2.4;
+          var glow = new THREE.Mesh(new THREE.CircleGeometry(1.1, 24), glowMat);
+          glow.rotation.x = -Math.PI / 2;
+          glow.position.y = 0.09;
+          lamp.add(glow);
+          if (lz === -3.4 || lz === 1.6) {
+            var lampLight = new THREE.PointLight(0xffdca0, 1.6, 8, 1.8);
+            lampLight.position.set(-side * 0.48, 2.5, 0);
             lamp.add(lampLight);
           }
           group.add(lamp);
         });
       });
 
-      // Клумбы с разноцветными цветами и скамейки
-      var bedMat = new THREE.MeshStandardMaterial({ color: 0x5c4738, roughness: 1 });
-      var flowerColors = [0xff7eb6, 0xffe066, 0x77e5ed, 0xff9f68];
-      [[-3.15, 0.6], [3.15, -4.6]].forEach(function (pos) {
-        var bed = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.14, 0.65), bedMat);
-        bed.position.set(pos[0], 0.06, pos[1]);
-        group.add(bed);
-        for (var f = 0; f < 5; f += 1) {
-          var fl = new THREE.Mesh(
-            new THREE.SphereGeometry(0.085, 8, 8),
-            new THREE.MeshBasicMaterial({ color: flowerColors[(f + index) % flowerColors.length] })
-          );
-          fl.position.set(pos[0] - 0.36 + f * 0.18, 0.18, pos[1] + ((f % 2) * 0.14 - 0.07));
-          group.add(fl);
-        }
-      });
-
-      // Поперечная улочка у центра города и 3D-скамейки
-      var sideRoad = new THREE.Mesh(
-        new THREE.BoxGeometry(22, 0.045, 2.4),
-        new THREE.MeshStandardMaterial({ color: 0x3b4652, roughness: 0.95 })
-      );
-      sideRoad.position.set(0, 0.004, -5.2);
-      sideRoad.receiveShadow = true;
-      group.add(sideRoad);
-      var benchMat = new THREE.MeshStandardMaterial({ color: 0x8f623f, roughness: 0.85 });
-      [[-2.5, -3.2], [2.5, -0.4]].forEach(function (bp) {
+      var woodMat = new THREE.MeshStandardMaterial({ color: 0x9a6b43, roughness: 0.82 });
+      [[-2.9, -3.7], [2.9, -0.5]].forEach(function (bp) {
         var bench = new THREE.Group();
         bench.position.set(bp[0], 0, bp[1]);
-        var seat = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.08, 0.36), benchMat);
-        seat.position.y = 0.32;
-        bench.add(seat);
-        var back = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.28, 0.07), benchMat);
-        back.position.set(0, 0.5, -0.16);
-        bench.add(back);
-        [-0.38, 0.38].forEach(function (lx) {
-          var leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.32, 0.28), poleMat);
-          leg.position.set(lx, 0.16, 0);
-          bench.add(leg);
-        });
+        boxMesh(1.0, 0.09, 0.42, woodMat, 0, 0.38, 0, bench, true);
+        boxMesh(1.0, 0.34, 0.08, woodMat, 0, 0.63, -0.18, bench, true);
+        [-0.38, 0.38].forEach(function (lx) { boxMesh(0.08, 0.36, 0.3, lampMat, lx, 0.18, 0, bench); });
         group.add(bench);
       });
-
-      // Деревья по всему городу
-      var treeSpots = [[-3.1, -1.8], [3.5, -1.5], [-3.8, -5.5], [3.8, -5.9], [-7.8, 0.8], [7.9, 0.5], [-8.5, -5.5], [8.5, -5.5]];
-      treeSpots.forEach(function (spot, treeIndex) {
-        group.add(createTree(spot[0], spot[1], treeIndex % 2 ? 0x3b8c61 : 0x54a872));
+      var flowerColors = [0xff7eb6, 0xffe066, 0x77e5ed, 0xff9f68];
+      [[-3.1, 0.8], [3.1, -4.7], [-8.2, -5.4], [8.2, -5.1]].forEach(function (fp, fi) {
+        boxMesh(1.15, 0.2, 0.72, new THREE.MeshStandardMaterial({ color: 0x5c4738, roughness: 1 }), fp[0], 0.12, fp[1], group);
+        for (var fl = 0; fl < 6; fl += 1) {
+          var bloom = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshStandardMaterial({ color: flowerColors[(fl + fi + index) % flowerColors.length], emissive: flowerColors[(fl + fi + index) % flowerColors.length], emissiveIntensity: 0.12 }));
+          bloom.position.set(fp[0] - 0.4 + fl * 0.16, 0.3, fp[1] + ((fl % 2) * 0.18 - 0.09));
+          group.add(bloom);
+        }
+      });
+      [-1, 1].forEach(function (side) {
+        var mailbox = new THREE.Group();
+        mailbox.position.set(side * 2.75, 0, -6.4);
+        boxMesh(0.12, 0.75, 0.12, lampMat, 0, 0.38, 0, mailbox);
+        boxMesh(0.5, 0.36, 0.34, new THREE.MeshStandardMaterial({ color: 0x2f7dd1, roughness: 0.5, metalness: 0.2 }), 0, 0.82, 0, mailbox, true);
+        boxMesh(0.36, 0.05, 0.05, new THREE.MeshBasicMaterial({ color: 0xffe066 }), 0, 0.84, 0.18, mailbox);
+        group.add(mailbox);
       });
 
-      // Облака и солнце в 3D-небе (облака плавно плывут!)
-      var cityClouds = [];
-      var cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 });
-      [[-10, 9.5, -16], [8, 11, -19], [-2, 12.5, -24]].forEach(function (cp) {
-        var cl = new THREE.Group();
-        cl.position.set(cp[0], cp[1], cp[2]);
-        [[0, 0, 0, 1.3], [1.1, -0.15, 0, 0.95], [-1.05, -0.2, 0, 0.9]].forEach(function (b) {
-          var puff = new THREE.Mesh(new THREE.SphereGeometry(b[3], 12, 10), cloudMat);
-          puff.position.set(b[0], b[1], b[2]);
-          cl.add(puff);
+      var treeSpots = [[-3.15, -1.9], [3.2, -1.7], [-3.7, -6.0], [3.7, -6.1], [-7.9, 0.9], [7.9, 0.7], [-8.4, -5.5], [8.4, -5.5], [-2.9, 2.9], [2.9, 2.9], [-7.8, -11.2], [7.8, -11.0]];
+      treeSpots.forEach(function (spot, treeIndex) { group.add(createTree(spot[0], spot[1], treeIndex % 2 ? 0x3f9a68 : 0x58ad78)); });
+      var treeCircles = treeSpots.map(function (spot) { return { x: spot[0], z: spot[1], r: 0.58 }; });
+
+      var drones = [];
+      for (var di = 0; di < 3; di += 1) {
+        var drone = new THREE.Group();
+        drone.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), new THREE.MeshStandardMaterial({ color: 0xf2f7fa, metalness: 0.3, roughness: 0.35 })));
+        var droneRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 6, 20), new THREE.MeshBasicMaterial({ color: 0x77e5ed }));
+        droneRing.rotation.x = Math.PI / 2;
+        drone.add(droneRing);
+        [-0.28, 0.28].forEach(function (dx) {
+          var droneLight = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
+          droneLight.position.set(dx, -0.06, 0);
+          drone.add(droneLight);
         });
-        group.add(cl);
-        cityClouds.push({ mesh: cl, baseX: cp[0], speed: 0.35 + (cityClouds.length * 0.14) });
-      });
-      var skySun = new THREE.Mesh(
-        new THREE.SphereGeometry(1.8, 18, 14),
-        new THREE.MeshBasicMaterial({ color: 0xffeaa3 })
-      );
-      skySun.position.set(16, 14, -28);
-      group.add(skySun);
+        drone.position.set((di - 1) * 4.2, 3.2 + di * 0.55, -3 - di * 3);
+        group.add(drone);
+        drones.push({ mesh: drone, baseY: 3.2 + di * 0.55, phase: di * 2.1 });
+      }
 
-      // Жители города с аккуратными компактными табличками
+      var clouds = [];
+      var cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72, fog: false });
+      [[-12, 10, -26], [9, 12, -30], [0, 14, -36]].forEach(function (cp, ci) {
+        var cloud = new THREE.Group();
+        cloud.position.set(cp[0], cp[1], cp[2]);
+        [[0, 0, 0, 1.5], [1.3, -0.2, 0, 1.05], [-1.2, -0.25, 0, 0.95]].forEach(function (part) {
+          var puff = new THREE.Mesh(new THREE.SphereGeometry(part[3], 12, 10), cloudMat);
+          puff.position.set(part[0], part[1], part[2]);
+          cloud.add(puff);
+        });
+        group.add(cloud);
+        clouds.push({ mesh: cloud, baseX: cp[0], speed: 0.6 + ci * 0.25 });
+      });
+
+      var pName = destination.planet;
+      if (isVolcanic) {
+        var lavaMat = new THREE.MeshBasicMaterial({ color: 0xff5e1f });
+        var lavaGlowMat = new THREE.MeshBasicMaterial({ color: 0xffb347 });
+        [[-11, -1.5, 4.2, 2.1], [11.5, 3, 3.6, 1.8], [-10.5, -10.5, 5, 2.2], [12, -9.5, 4.5, 2]].forEach(function (lp) {
+          var pool = new THREE.Mesh(new THREE.CylinderGeometry(lp[2], lp[2] * 1.1, 0.09, 22), lavaMat);
+          pool.position.set(lp[0], -0.02, lp[1]);
+          pool.scale.set(1, 1, lp[3] / lp[2]);
+          group.add(pool);
+          var core = new THREE.Mesh(new THREE.CylinderGeometry(lp[2] * 0.55, lp[2] * 0.65, 0.1, 18), lavaGlowMat);
+          core.position.set(lp[0], -0.012, lp[1]);
+          core.scale.set(1, 1, lp[3] / lp[2]);
+          group.add(core);
+        });
+        var lavaLight = new THREE.PointLight(0xff6b2b, 2.4, 20, 1.5);
+        lavaLight.position.set(-10, 2.5, -4);
+        group.add(lavaLight);
+      }
+      if (pName === 'Фрост' || pName === 'Сапфир') {
+        var iceMat = new THREE.MeshStandardMaterial({ color: 0x8be4ff, emissive: 0x2688b5, emissiveIntensity: 0.4, roughness: 0.15, metalness: 0.3 });
+        [[-9, 2], [9.5, -2], [-10, -8.5], [10, -8], [0, -17]].forEach(function (ip, ii) {
+          var crystal = new THREE.Mesh(new THREE.OctahedronGeometry(1 + (ii % 2) * 0.45, 0), iceMat);
+          crystal.scale.set(0.72, 2, 0.72);
+          crystal.position.set(ip[0], 1.2, ip[1]);
+          group.add(crystal);
+        });
+      }
+      if (pName === 'Аврора') {
+        [0x4ef5c5, 0x62a8ff, 0x9b72ff].forEach(function (ac, ai) {
+          var ribbon = new THREE.Mesh(new THREE.TorusGeometry(22 + ai * 5, 0.9, 6, 48, Math.PI * 0.85), new THREE.MeshBasicMaterial({ color: ac, transparent: true, opacity: 0.4, fog: false }));
+          ribbon.position.set(0, 14 + ai * 2.4, -30 - ai * 2);
+          ribbon.rotation.set(0.18, 0, Math.PI * 0.05);
+          group.add(ribbon);
+        });
+      }
+      if (pName === 'Аурум') {
+        var oasis = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.7, 0.07, 26), new THREE.MeshStandardMaterial({ color: 0x2fb3c9, roughness: 0.15, metalness: 0.25 }));
+        oasis.position.set(-11, -0.03, -4.5);
+        group.add(oasis);
+      }
+      if (pName === 'Аметист') {
+        var amMat = new THREE.MeshStandardMaterial({ color: 0xd58cff, emissive: 0x8b38d6, emissiveIntensity: 0.6, roughness: 0.2 });
+        [[-9, -1], [9.2, -3], [-9.5, -11], [10, -10], [1, -18]].forEach(function (ap, ai) {
+          var spire = new THREE.Mesh(new THREE.ConeGeometry(0.72, 2.9 + (ai % 2) * 1.2, 6), amMat);
+          spire.position.set(ap[0], 1.35, ap[1]);
+          spire.rotation.z = ai % 2 ? 0.14 : -0.14;
+          group.add(spire);
+        });
+      }
+      if (pName === 'Кронос') {
+        var megaRing = new THREE.Mesh(new THREE.TorusGeometry(30, 1.5, 8, 64), new THREE.MeshBasicMaterial({ color: 0xffe09a, transparent: true, opacity: 0.42, fog: false }));
+        megaRing.position.set(0, 8, -22);
+        megaRing.rotation.set(Math.PI * 0.42, 0.2, 0.15);
+        group.add(megaRing);
+      }
+
       var mainResident = createResident(destination, true);
       var deliveryTargets = [
         { rx: -3.2, rz: -2.8, ex: -1.8, ez: -2.0 },
@@ -3139,18 +3408,12 @@
       var tSpot = deliveryTargets[index % deliveryTargets.length];
       mainResident.group.position.set(tSpot.rx, 0.04, tSpot.rz);
       group.add(mainResident.group);
-      var marker = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.24, 0),
-        new THREE.MeshBasicMaterial({ color: 0xffe066 })
-      );
+      var marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), new THREE.MeshBasicMaterial({ color: 0xffe066 }));
       marker.position.set(0, 2.35, 0);
       mainResident.group.add(marker);
 
       var neighbors = [];
-      [
-        { x: -2.4, z: 1.2, color: 0xffdc8e },
-        { x: 3.1, z: -6.2, color: 0xc9a6f1 }
-      ].forEach(function (person, personIndex) {
+      [{ x: -2.4, z: 1.2, color: 0xffdc8e }, { x: 3.1, z: -6.2, color: 0xc9a6f1 }].forEach(function (person, personIndex) {
         var neighborData = { resident: ['Эм', 'Ро'][personIndex], roof: person.color };
         var neighbor = createResident(neighborData, false);
         neighbor.group.position.set(person.x, 0.04, person.z);
@@ -3178,46 +3441,70 @@
         courierEnd: courierEnd,
         packageStart: packageStart,
         packageEnd: packageEnd,
-        clouds: cityClouds,
+        clouds: clouds,
+        drones: drones,
         marker: marker,
         padRing: padRing,
-        houseBoxes: houseSpots.map(function (s) { return { x: s[0], z: s[1], hw: 1.42, hd: 1.22 }; }),
-        treeCircles: treeSpots.map(function (s) { return { x: s[0], z: s[1], r: 0.62 }; })
+        houseBoxes: houseBoxes,
+        treeCircles: treeCircles
       };
     }
 
-    function createHouse(x, z, roofColor, name) {
+    function createHouse(x, z, roofColor, name, variant) {
       var group = new THREE.Group();
       group.position.set(x, 0, z);
-      var hScale = 1 + (Math.abs(Math.round(x + z)) % 3) * 0.18;
-      var wall = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.45 * hScale, 1.55), new THREE.MeshStandardMaterial({ color: (Math.abs(Math.round(x)) % 2 === 0) ? 0xf3e1c5 : 0xe4eaf2, roughness: 0.9 }));
-      wall.position.y = 0.74 * hScale;
-      wall.castShadow = true;
-      wall.receiveShadow = true;
-      group.add(wall);
-      var roof = new THREE.Mesh(new THREE.ConeGeometry(1.62, 0.9, 4), new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.72 }));
-      roof.position.y = 1.45 * hScale + 0.43;
-      roof.rotation.y = Math.PI / 4;
-      roof.castShadow = true;
+      var hall = !!name;
+      var w = hall ? 4.2 : 2.6;
+      var d = hall ? 3.0 : 2.15;
+      var wallH = hall ? 2.5 : 1.7 + (variant % 3) * 0.16;
+      var wallPalette = [0xf2e7d2, 0xe9dcc8, 0xdfe9f2, 0xf3dfd6, 0xe6e2f2];
+      var wallColor = hall ? 0xf5ead2 : wallPalette[variant % wallPalette.length];
+      var trimMat = new THREE.MeshStandardMaterial({ color: 0xfbf7ea, roughness: 0.78 });
+      boxMesh(w + 0.16, 0.22, d + 0.16, new THREE.MeshStandardMaterial({ color: 0x77685a, roughness: 0.95 }), 0, 0.11, 0, group, true, true);
+      boxMesh(w, wallH, d, new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.88 }), 0, wallH / 2 + 0.18, 0, group, true, true);
+      [-1, 1].forEach(function (sx) { boxMesh(0.12, wallH, 0.12, trimMat, sx * (w / 2 - 0.06), wallH / 2 + 0.18, d / 2 + 0.02, group); });
+      boxMesh(w + 0.2, 0.14, d + 0.2, trimMat, 0, wallH + 0.2, 0, group, true);
+      var roof = makeGableRoof(w, d, hall ? 1.25 : 0.9, roofColor, wallColor);
+      roof.position.y = wallH + 0.26;
       group.add(roof);
-      var door = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.78, 0.055), new THREE.MeshStandardMaterial({ color: 0x785846, roughness: 0.8 }));
-      door.position.set(0, 0.39, 0.805);
-      group.add(door);
-      var knob = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), new THREE.MeshStandardMaterial({ color: 0xffd477, metalness: 0.6, roughness: 0.3 }));
-      knob.position.set(0.13, 0.4, 0.85);
-      group.add(knob);
-      [-0.62, 0.62].forEach(function (side) {
-        var windowFrame = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.06), new THREE.MeshStandardMaterial({ color: 0x9aaba9, metalness: 0.12, roughness: 0.5 }));
-        windowFrame.position.set(side, 0.91, 0.81);
-        group.add(windowFrame);
-        var glass = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.025), new THREE.MeshStandardMaterial({ color: 0x86dff0, emissive: 0x267f9e, emissiveIntensity: 0.24, roughness: 0.3 }));
-        glass.position.set(side, 0.91, 0.85);
-        group.add(glass);
+      var lit = (variant % 3) !== 1;
+      var winCount = hall ? 3 : 2;
+      for (var wi = 0; wi < winCount; wi += 1) {
+        var spread = hall ? 1.25 : 0.62;
+        var wx = winCount === 1 ? 0 : (wi - (winCount - 1) / 2) * spread * 2;
+        var window = makeWindow(hall ? 0.58 : 0.52, hall ? 0.62 : 0.5, lit && wi !== 1, 0xfbf7ea);
+        window.position.set(wx, wallH * 0.63 + 0.12, d / 2 + 0.06);
+        group.add(window);
+        boxMesh(hall ? 0.7 : 0.62, 0.12, 0.32, trimMat, wx, wallH * 0.63 - 0.24, d / 2 + 0.14, group);
+      }
+      [-1, 1].forEach(function (side) {
+        var sideWindow = makeWindow(0.5, 0.48, lit, 0xfbf7ea);
+        sideWindow.rotation.y = side * Math.PI / 2;
+        sideWindow.position.set(side * (w / 2 + 0.06), wallH * 0.62 + 0.12, -0.25);
+        group.add(sideWindow);
       });
+      var doorMat = new THREE.MeshStandardMaterial({ color: hall ? 0x4d6a85 : 0x7b5a46, roughness: 0.72 });
+      boxMesh(hall ? 0.9 : 0.68, hall ? 1.3 : 1.05, 0.1, trimMat, 0, (hall ? 1.3 : 0.7) / 2 + 0.18, d / 2 + 0.04, group);
+      boxMesh(hall ? 0.78 : 0.56, hall ? 1.18 : 0.93, 0.07, doorMat, 0, (hall ? 1.18 : 0.93) / 2 + 0.18, d / 2 + 0.11, group, true);
+      var handle = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), new THREE.MeshStandardMaterial({ color: 0xffd477, metalness: 0.65, roughness: 0.3 }));
+      handle.position.set(hall ? 0.25 : 0.17, hall ? 0.84 : 0.66, d / 2 + 0.16);
+      group.add(handle);
+      boxMesh(hall ? 1.2 : 0.95, 0.1, 0.6, new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.7 }), 0, hall ? 1.48 : 1.2, d / 2 + 0.32, group, true);
+      boxMesh(hall ? 1.4 : 0.9, 0.1, 0.5, trimMat, 0, 0.1, d / 2 + 0.32, group);
+      if (!hall && variant % 2 === 0) {
+        var balcony = new THREE.Group();
+        balcony.position.set(0, wallH * 0.62 - 0.1, d / 2 + 0.34);
+        boxMesh(1.05, 0.09, 0.55, trimMat, 0, 0, 0, balcony, true);
+        [-0.46, 0.46].forEach(function (bx) { boxMesh(0.06, 0.42, 0.06, trimMat, bx, 0.24, 0.2, balcony); });
+        boxMesh(1.0, 0.06, 0.06, trimMat, 0, 0.44, 0.2, balcony);
+        group.add(balcony);
+      }
+      var chimney = boxMesh(0.34, hall ? 1.25 : 0.9, 0.34, new THREE.MeshStandardMaterial({ color: 0x9b7a64, roughness: 0.9 }), w / 2 - 0.5, wallH + (hall ? 1.55 : 1.25), -0.35, group, true);
+      boxMesh(0.44, 0.1, 0.44, trimMat, chimney.position.x, chimney.position.y + (hall ? 0.66 : 0.5), -0.35, group);
       if (name) {
-        var sign = makeLabel(name, 0xfff1cb);
-        sign.position.set(0, 2.52, 0.05);
-        sign.scale.set(2.6, 0.55, 1);
+        var sign = makeLabel(name, 0x77e5ed);
+        sign.position.set(0, wallH + 1.75, d / 2 + 0.2);
+        sign.scale.set(3.9, 0.8, 1);
         group.add(sign);
       }
       return group;
@@ -3226,15 +3513,22 @@
     function createTree(x, z, green) {
       var group = new THREE.Group();
       group.position.set(x, 0, z);
-      var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.17, 0.88, 8), new THREE.MeshStandardMaterial({ color: 0x79543b, roughness: 0.95 }));
-      trunk.position.y = 0.44;
+      var pot = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.3, 0.28, 12), new THREE.MeshStandardMaterial({ color: 0xa78b72, roughness: 0.9 }));
+      pot.position.y = 0.14;
+      pot.castShadow = true;
+      group.add(pot);
+      var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.88, 8), new THREE.MeshStandardMaterial({ color: 0x79543b, roughness: 0.95 }));
+      trunk.position.y = 0.64;
       group.add(trunk);
-      var crown = new THREE.Mesh(new THREE.IcosahedronGeometry(0.58, 1), new THREE.MeshStandardMaterial({ color: green, roughness: 0.9, flatShading: true }));
-      crown.position.y = 1.1;
-      crown.castShadow = true;
-      group.add(crown);
-      var fruit = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffd477, emissive: 0xb57323, emissiveIntensity: 0.18 }));
-      fruit.position.set(0.25, 1.22, 0.37);
+      var leafMat = new THREE.MeshStandardMaterial({ color: green, roughness: 0.88, flatShading: true });
+      [[0, 1.12, 0.62], [0.14, 1.5, 0.5], [-0.12, 1.78, 0.38]].forEach(function (part) {
+        var leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(part[2], 1), leafMat);
+        leaf.position.set(part[0], part[1], 0);
+        leaf.castShadow = true;
+        group.add(leaf);
+      });
+      var fruit = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffd477, emissive: 0xb57323, emissiveIntensity: 0.2 }));
+      fruit.position.set(0.28, 1.3, 0.28);
       group.add(fruit);
       return group;
     }
